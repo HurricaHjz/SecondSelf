@@ -50,16 +50,12 @@ carries the reason its `lane-open` recorded, and `--reason` there is an override
 whose reason carries no letter (one written before the check) and is refused against a record
 that carries one.
 
-The per-call pick (owner ruling 2026-09-07 17:0x; built 2026-09-08; the tier rules of 2026-09-22
-19:0x): under the throttle `auto` — the default preset, and the fallback for a missing Settings
+The per-call pick: under the throttle `auto` — the default preset, and the fallback for a missing Settings
 line — the row's marked defaults are ANCHORS, and the head picks `--model` and `--effort` per call
-within the row's options. Which model serves which work is the routing table's (`routing.json`, with
-the delegate skill §2): opus 5.5 the anchor on every Claude seat, sonnet per call under that
-section's test (owner ruling 2026-11-01), and fable on the owner's word or as the user's own rules set
-(a by-name `--model fable` is recorded as outside the options, never refused); the `top` and `cheap`
-presets resolve the model to opus through the table's `preset_model` (owner rulings 2026-09-22 and
-2026-09-29). Effort on opus: the row's default the anchor, one rung up after a failed attempt,
-max only after a failed xhigh or for a genuinely hard or very extensive task. Every close carries `fallback`, read from the
+within the row's options. Which model and effort serve which work is the routing table's `rules` block
+(`routing.json`, rendered in the delegate skill §2); a by-name `--model fable` is recorded as outside the
+options, never refused, and the `top` and `cheap` presets resolve the model to opus through the table's
+`preset_model`. Every close carries `fallback`, read from the
 result's modelUsage ids against the alias map in prices.json (`models`): a second non-helper id,
 or one other than the alias's recorded resolution, is a transparent safeguard fallback (Opus 5.5
 re-routes some tasks with no refusal to see); the wrapper then moves the task's remaining work to
@@ -117,8 +113,9 @@ blind lane never sees sibling reports or the record. `--grant-vault-root` grants
 root itself (a lane may then read root files such as MANUAL.md without a copy). A per-spawn
 settings file `<store>/<run>-settings-<lane>.json` carries the home's hooks and its
 `attribution` setting (empty texts: no agent credit in a helper's commits) plus
-`permissions.allow` rules `Edit(//path)` / `Write(//path)` for every write grant, and the rule
-`WebSearch` where the lane gets that tool (below, "Tools beyond the class row"); whether
+`permissions.allow` rules `Edit(//path)` / `Write(//path)` for every write grant, the rule
+`WebSearch` where the lane gets that tool, and the rule `WebFetch`, with the deny rule
+`Agent(web-fetch)`, where the lane may read pages (below, "Tools beyond the class row"); whether
 that list beats the harness's sensitive-path guard under `.claude/` is recorded beside
 `settings_for` below. A FILE grant whose parent holds anything else earns one stderr warning
 naming that parent, since the grant reaches the whole directory (register
@@ -150,11 +147,13 @@ reach them (review CR-B4L finding 4).
     tree and hold a file with content; the rubric and the tree lie inside the read grants.
   - `WEB+: <what>`: declared web work. A declaration whose text opens with `search:` needs search
     alone, and is admitted where the lane gets WebSearch (its class definition allows it and its
-    tool list holds it, below); any other declaration needs page fetches, which a Claude lane cannot
-    do (nothing admits WebFetch, and no shell network is granted), so the spawn is refused and
-    pointed to codex-lane.py with `--search`, as is a search declaration on a lane without
-    WebSearch. A resume admits a search declaration where its lane-open's tools and settings
-    carry WebSearch.
+    tool list holds it, below); any other declaration needs page fetches, which only a lane of a
+    class admitted to read pages can do (WEB_FETCH_CLASSES, below; no shell network is granted to
+    any lane), so on any other class the spawn is refused and pointed to that class or, for a job
+    the routing table gives a GPT seat, to codex-lane.py with `--search`, as is a search
+    declaration on a lane without WebSearch. A resume admits a search declaration where its
+    lane-open's tools and settings carry WebSearch, and a page-fetch one where its class is
+    admitted and its lane-open's tools and settings carry WebFetch.
   - `HOST+: <host>[, <host> …]`: the hosts the lane may reach, bare host names (`HOST+: none`
     declares the empty set); a quoted form is always a mention (DW-20261024-2). A Claude lane gets
     no network, so a brief that names hosts is refused here and pointed to codex-lane.py
@@ -172,23 +171,35 @@ Tools beyond the class row. `--tools` sets the tool list, never a permission, an
 a listed tool no rule admits is refused at every call (register 2026-09-29 21:08). A tool outside
 the row is admitted only where something admits it — the read tools need no rule, Bash has the
 fence's explicit allow, Edit and Write the settings' rules on a write grant, WebSearch the
-settings' rule where the class definition allows it — and any other refuses the spawn (exit 2,
-before any record line), WebFetch, and WebSearch on a class that does not allow it, pointed to
+settings' rule where the class definition allows it, WebFetch the settings' rule on a class
+admitted to read pages — and any other refuses the spawn (exit 2, before any record line),
+WebFetch on any other class pointed to a class admitted to read pages or, for a job the routing
+table gives a GPT seat, to codex-lane.py `--search`, and WebSearch on a class that does not allow
+it pointed to a `searcher` lane or, for a job the routing table gives a GPT seat, to
 codex-lane.py `--search`. WebSearch (2026-10-10) is a server-side tool and needs no client
 network: a class whose definition allows it gets it, joined to the row's tools when the call
 names no `--tools` of its own and admitted by a `WebSearch` rule in the per-spawn settings
-(`settings_for`). A definition that blocks it never gets it. WebFetch stays withheld, and the
-fence's network rule stands. The other way round, a tool the class definition allows that the lane
-will not have — off the tool list, or on it with no per-spawn permission to admit it — is never
-dropped silently: the spawn prints one `tools withheld:` line naming them and the web path, and
-`lane-open` records them as `tools_withheld`. WebFetch is always among them where the definition
-allows it, and WebSearch is among them only where an explicit `--tools` leaves it out. Nothing is
-refused, and the grant is unchanged. A
-definition without a `tools:` allowlist allows what its `disallowedTools:` leaves, read over Edit,
-Write, WebSearch and WebFetch (`definition_allows`). A definition with no frontmatter allows them
-all; one whose frontmatter cannot be read (a `---` block that never closes, an opener behind a
-byte-order mark) refuses the spawn and the resume (exit 2, before any record line or process),
-since read as absent its restrictions would vanish (review CR-B4L finding 3).
+(`settings_for`). A definition that blocks it never gets it. WebFetch (owner decision of 6
+December 2026) reaches any web address, so it is held to the classes WEB_FETCH_CLASSES names: on
+such a class whose definition allows it and whose tool list holds it, a `WebFetch` rule admits it
+and a deny rule on `Agent(web-fetch)` keeps it the lane's own tool rather than Claude Code's
+built-in page reader's. A lane holding WebFetch holds nothing beyond Read, Grep, Glob, LS,
+WebSearch and WebFetch, so no shell and no write tool, whatever its row, an overlay or `--tools`
+says (the owner's "no shell and no write to the vault"): the spawn refuses any other tool on its
+list by name, and so does a resume whose lane-open admitted WebFetch. On every other class, a
+class unknown to the routing table included, WebFetch stays withheld, and a tool list that names
+it, from the row or from `--tools`, refuses the spawn; the fence's network rule stands for every
+class. The other way round, a tool the class definition allows that the lane will not have — off
+the tool list, or on it with no per-spawn permission to admit it — is never dropped silently: the
+spawn prints one `tools withheld:` line naming them and the web path, and `lane-open` records
+them as `tools_withheld`. WebFetch is among them wherever the definition allows it and the lane
+does not get it, and WebSearch only where an explicit `--tools` leaves it out. Nothing is
+refused, and the grant is unchanged. A definition without a `tools:` allowlist allows what its
+`disallowedTools:` leaves, read over Edit, Write, WebSearch and WebFetch (`definition_allows`). A
+definition with no frontmatter allows them all; one whose frontmatter cannot be read (a `---`
+block that never closes, an opener behind a byte-order mark) refuses the spawn and the resume
+(exit 2, before any record line or process), since read as absent its restrictions would vanish
+(review CR-B4L finding 3).
 
 Brief paths and closed runs. A brief line carrying a doubled root refuses the spawn or the resume
 (exit 2, the line quoted, before any record line; register 2026-09-09 19:03): a root path (led by
@@ -422,7 +433,8 @@ session refuses and starts nothing, a body it cannot write included. The locked 
 names it on its line. For a retry it points to the delegate skill's rule by name. A `stall`,
 `deadline`, `budget` or `max-turns` close follows "Progress-judged retries" (2026-10-11), and a
 budget close may instead resume with a raised cap. Other failures (`error`, `spawn-failed`,
-`killed`) keep the skill's one fresh re-spawn, and a second failure returns the step to the head.
+`killed`) get the skill's one fresh re-spawn by default, each further one only with a fix for a new,
+clear cause; otherwise the step returns to the head.
 After a `budget` close — the CLI's own `--max-budget-usd` stop, `error_max_budget_usd` — the
 recorded cap is NOT re-used: resume refuses (exit 2, no record line) unless `--budget-usd` is
 given and is above the cap of the pass that stopped (`hard_usd`, or legacy `budget_usd`):
@@ -2249,11 +2261,15 @@ def allow_pattern(path, is_dir):
     return pattern + (os.sep + "**" if is_dir else "")
 
 
-def settings_for(home, write_entries, search=False):
+def settings_for(home, write_entries, search=False, fetch=False):
     """The per-spawn settings: the home's hooks and its `attribution` setting (LANE_ATTRIBUTION
     where the home holds none) plus Edit and Write allow rules for every
-    write grant, in both spellings (design D18), and the `WebSearch` rule where `search` says the
-    lane gets that tool (2026-10-10; WebFetch never). Sensitive-path restrictions still bind;
+    write grant, in both spellings (design D18), the `WebSearch` rule where `search` says the
+    lane gets that tool (2026-10-10), and the `WebFetch` rule where `fetch` says it does (a class
+    WEB_FETCH_CLASSES admits; every other class never). With `fetch` the deny rule
+    `Agent(web-fetch)` joins: in a session that reads pages through Claude Code's built-in
+    `web-fetch` helper the session has no WebFetch of its own, and that deny gives it back (the
+    tools reference of 26 November 2026). Sensitive-path restrictions still bind;
     use the authorised shell write channel when structured edits cannot reach a granted path."""
     base_path = os.path.join(home, "lane-settings.json")
     try:
@@ -2271,11 +2287,15 @@ def settings_for(home, write_entries, search=False):
             add_unique(allow, ["Edit(%s)" % pattern, "Write(%s)" % pattern])
     if search:
         add_unique(allow, ["WebSearch"])
+    if fetch:
+        add_unique(allow, ["WebFetch"])
     carried = base.get("attribution")
     out = {"hooks": hooks,
            "attribution": dict(carried) if isinstance(carried, dict) else dict(LANE_ATTRIBUTION)}
     if allow:
         out["permissions"] = {"allow": allow}
+    if fetch:
+        out["permissions"]["deny"] = list(WEB_FETCH_DENY)
     return out, allow
 
 
@@ -2315,11 +2335,66 @@ DECL_FORMS = {"CONTROL+": "CONTROL+: <phrase> in <file>", "READ+": "READ+: <path
 # tool LIST, never a permission, and with prompts off a listed tool no rule admits is refused at every
 # call. The read tools need no rule inside the add-dirs; Bash is admitted by the lane fence's explicit
 # allow; Edit and Write by settings_for's rules, which exist on a write grant only; WebSearch by its
-# rule there, which exists where the class definition allows it (2026-10-10). Nothing admits WebFetch,
-# and no other tool is known to work unprompted, so each refuses the spawn.
+# rule there, which exists where the class definition allows it (2026-10-10); WebFetch by its rule
+# there, which exists only on a class WEB_FETCH_CLASSES admits. No other tool is known to work
+# unprompted, so each refuses the spawn.
 TOOLS_UNPROMPTED = ("Read", "Grep", "Glob", "LS", "Bash")
 TOOLS_ON_WRITE_GRANT = ("Edit", "Write")
 TOOLS_WEB = ("WebSearch", "WebFetch")
+# The classes whose lanes may read web pages (owner decision of 6 December 2026: the launcher stops
+# withholding WebFetch "for that class only"). A guard keyed on a named class, on purpose: the
+# owner's admission names the class, and the list errs closed, so a class added later, or one the
+# routing table does not know, stays withheld until the owner admits it here. A routing row alone
+# never admits WebFetch, since a user's overlay (routing_layers.py) can rewrite a row's tools.
+WEB_FETCH_CLASSES = ("searcher",)
+# The condition every refusal puts on the Codex route for web work (R9's wording, 7 December 2026):
+# with the GPT seats off, that route alone leads nowhere, so the `searcher` route comes first.
+GPT_SEAT_TEXT = "for a job the routing table gives a GPT seat"
+# Joined to the deny rules where a lane gets WebFetch: Claude Code's built-in page reader would
+# otherwise take WebFetch from the session (the tools reference of 26 November 2026, "The
+# web-fetch subagent"). Unprobed on a live lane as written; the deny is inert where the helper is off.
+WEB_FETCH_DENY = ("Agent(web-fetch)",)
+# A lane holding WebFetch holds no shell and no write tool (the owner's go of 6 December 2026: "no
+# shell and no write to the vault"; the review's finding F1 on this build, 7 December 2026). Keyed on
+# the property, WebFetch on the lane's tool list, never on a row: the list comes from the row, a
+# user's overlay or --tools (thin_definition), so a row alone could hand one lane a shell or a write
+# tool beside page reads from any address. The set is closed: it names what such a lane may hold, so
+# a tool that runs commands or writes under a name not listed (Monitor, PowerShell, MultiEdit, one
+# added later) is refused as well (the second review's finding 1, 7 December 2026). A spawn refuses
+# it, and so does a resume whose lane-open admitted WebFetch (lane_open_fetches).
+TOOLS_WITH_FETCH = ("Read", "Grep", "Glob", "LS", "WebSearch", "WebFetch")
+
+
+def fetch_barred(tools):
+    """The tools on `tools` that a lane holding WebFetch may not hold, every one outside
+    TOOLS_WITH_FETCH, in list order; empty where the list holds no WebFetch."""
+    tools = list(tools or [])
+    return [tool for tool in tools if tool not in TOOLS_WITH_FETCH] if "WebFetch" in tools else []
+
+
+def fetch_tools_text():
+    """TOOLS_WITH_FETCH as a refusal names it."""
+    return "%s and %s" % (", ".join(TOOLS_WITH_FETCH[:-1]), TOOLS_WITH_FETCH[-1])
+
+
+def lane_open_fetches(opened):
+    """Whether a lane-open admitted WebFetch: its class is admitted to read pages, and its tools and
+    its settings' allow rules both carry WebFetch. The one key a resume reads, for a page-fetch
+    declaration and for the tools a lane holding WebFetch may not hold."""
+    return (opened.get("class") in WEB_FETCH_CLASSES and "WebFetch" in (opened.get("tools") or [])
+            and "WebFetch" in (opened.get("settings_allow") or []))
+
+
+def fetch_admitted(cls, allowed):
+    """True where a lane of class `cls` may hold WebFetch: the class is one WEB_FETCH_CLASSES
+    names and its definition allows the tool (definition_allows). Every other class, an unknown
+    one included, is withheld."""
+    return cls in WEB_FETCH_CLASSES and "WebFetch" in (allowed or [])
+
+
+def fetch_classes_text():
+    """The admitted classes as a refusal names them."""
+    return " or ".join("`%s`" % cls for cls in WEB_FETCH_CLASSES) or "none"
 
 
 def unwrap(text):
@@ -2713,14 +2788,18 @@ def web_search_only(web):
     return bool(WEB_SEARCH_RE.match(web.get("what") or ""))
 
 
-def refuse_web(declared, how, search_ok=False):
+def refuse_web(declared, how, search_ok=False, fetch_ok=False, fetch_how=None):
     """WEB+ declares web work the lane must do (register 2026-09-14 00:06, the recurrence of
     2026-10-04: a write lane told to check cited pages had no web access and wrote nothing). `how`
     is None where the spawn can grant it; otherwise the refusal names what grants it. With
-    `search_ok`, a declaration that needs search alone passes (`web_search_only`)."""
+    `search_ok`, a declaration that needs search alone passes (`web_search_only`); with
+    `fetch_ok`, one that needs page fetches does. `fetch_how`, where given, is the refusal's text
+    for a page-fetch declaration."""
     for web in declared.get("web") or []:
-        if how and not (search_ok and web_search_only(web)):
-            die("brief line %d declares web work (%s), and %s" % (web["line"], web["what"][:120], how))
+        search_only = web_search_only(web)
+        if how and not (search_ok if search_only else fetch_ok):
+            why = how if search_only or not fetch_how else fetch_how
+            die("brief line %d declares web work (%s), and %s" % (web["line"], web["what"][:120], why))
 
 
 # The host guard (DW-20261024-2): a helper reaches only the web addresses its brief names, as far
@@ -2742,6 +2821,8 @@ NETWORK_NONE_WORD = "none"              # HOST+: none, as handsoff.py's --networ
 # What a Claude lane-open records where its tools reach the network unbound by any host list (the
 # cannot-decide cases; nothing is refused for them).
 WEB_SEARCH_UNBOUND = "server-side, not bound to named hosts"
+WEB_FETCH_UNBOUND = ("any address WebFetch accepts (not localhost or a name without a dot); a HOST+ "
+                     "list does not bind it")
 NETWORK_UNBOUND_BASH = ("the fence holds only the network commands it names and inline transport "
                         "imports; programs it lets run (npm, npx, pip, git, renderers, installers, "
                         "script files) are not bound to hosts")
@@ -2904,14 +2985,16 @@ def claude_host_guard(declared, verb, quiet=False):
     return {"mode": mode, "mode_src": mode_src, "would_refuse": would}
 
 
-def claude_network_fields(tools, search, mcp, dropped, guard):
-    """A Claude lane-open's network fields: the inherited grant removed, WebSearch's and the
-    shell's reach unbound by any host (recorded, never refused), and the guard's verdict."""
+def claude_network_fields(tools, search, mcp, dropped, guard, fetch=False):
+    """A Claude lane-open's network fields: the inherited grant removed, WebSearch's, WebFetch's and
+    the shell's reach unbound by any host (recorded, never refused), and the guard's verdict."""
     out = {}
     if dropped is not None:
         out["network_inherited_dropped"] = dropped
     if search:
         out["web_search"] = WEB_SEARCH_UNBOUND
+    if fetch:
+        out["web_fetch"] = WEB_FETCH_UNBOUND
     unbound = ([NETWORK_UNBOUND_BASH] if "Bash" in (tools or []) else []) + \
         ([NETWORK_UNBOUND_MCP] if mcp else [])
     if unbound:
@@ -2971,9 +3054,11 @@ def deferred_text(verdicts):
     return " · %s%s" % (head, (" (%s)" % why) if why else "")
 
 
-def tool_refusal(tool, writes, search=False):
+def tool_refusal(tool, writes, search=False, fetch=False):
     """Why a tool outside the class row cannot work in this spawn, or None when it can. `search`:
-    the class definition allows WebSearch, so the per-spawn settings admit it (settings_for)."""
+    the class definition allows WebSearch, so the per-spawn settings admit it (settings_for).
+    `fetch`: the class is admitted to read pages and its definition allows WebFetch
+    (fetch_admitted); WebFetch goes through here even where the row lists it."""
     if tool in TOOLS_UNPROMPTED:
         return None
     if tool in TOOLS_ON_WRITE_GRANT:
@@ -2981,10 +3066,26 @@ def tool_refusal(tool, writes, search=False):
                                     "only, and this spawn has none: add --write")
     if tool == "WebSearch" and search:
         return None
+    if tool == "WebFetch" and fetch:
+        return None
+    if tool == "WebFetch":
+        return ("no per-spawn permission admits WebFetch outside class %s, whose definition must "
+                "allow it: page fetches go to a lane of that class, or, %s, through "
+                "codex-lane.py --search" % (fetch_classes_text(), GPT_SEAT_TEXT))
     if tool in TOOLS_WEB:
         return ("no per-spawn permission admits %s, so every call would be refused: web work goes "
-                "through codex-lane.py --search" % tool)
+                "to a lane of class %s, or, %s, through codex-lane.py --search"
+                % (tool, fetch_classes_text(), GPT_SEAT_TEXT))
     return "no per-spawn permission admits %s, and permission prompts are off" % tool
+
+
+def spawn_tool_refusal(tool, row_tools, writes, search=False, fetch=False):
+    """Why `tool` on a spawn's tool list cannot stand, or None: a tool the class row lists stands,
+    except WebFetch, which stands only where `fetch` admits it (tool_refusal), since a user's
+    overlay can rewrite a row's tools (routing_layers.py)."""
+    if tool in row_tools and tool != "WebFetch":
+        return None
+    return tool_refusal(tool, writes, search, fetch)
 
 
 # What a class definition allows that its headless lane will not have (D24, 2026-10-10): the thin
@@ -3040,13 +3141,14 @@ def definition_allows(text):
     return out
 
 
-def tools_withheld(allowed, tools, writes):
+def tools_withheld(allowed, tools, writes, fetch=False):
     """The tools a definition allows that this lane will not have: absent from the spawn's tool
     list, or on it where no per-spawn permission admits a call (tool_refusal; WebSearch is
-    admitted wherever the definition allows it)."""
+    admitted wherever the definition allows it, WebFetch only where `fetch` says the class is
+    admitted)."""
     search = "WebSearch" in allowed
     return [tool for tool in allowed
-            if tool not in tools or tool_refusal(tool, writes, search) is not None]
+            if tool not in tools or tool_refusal(tool, writes, search, fetch) is not None]
 
 
 def withheld_notice(cls, withheld):
@@ -3060,9 +3162,13 @@ def withheld_notice(cls, withheld):
     web = "web work goes"
     if "WebFetch" in withheld and "WebSearch" not in withheld:
         web = "page fetches go"
+    path = "through codex-lane.py --search"
+    if "WebFetch" in withheld:
+        path = ("to a lane of class %s, or, %s, through codex-lane.py --search"
+                % (fetch_classes_text(), GPT_SEAT_TEXT))
     return ("tools withheld: %s — class `%s`'s definition allows them, but this spawn's tool list and "
-            "per-spawn settings do not grant them%s; %s through codex-lane.py --search"
-            % (", ".join(withheld), cls, extra, web))
+            "per-spawn settings do not grant them%s; %s %s"
+            % (", ".join(withheld), cls, extra, web, path))
 
 
 # ------------------------------------------------------------------- transcript ------------
@@ -6466,6 +6572,120 @@ def summary_of(run, lane, cls, model, effort, close):
     return line
 
 
+FABLE_CHECK = ("fable check: %s at %s picked; is this very hard or very important work? "
+               "Fable fits that, by his rule on Fable seats")
+
+
+def fable_check_line(model, effort):
+    """The pick's one-line question, printed at each spawn once the model and effort are picked and
+    before the helper starts (the launcher's addition to the waste work of 27 November 2026): the
+    owner's rule on Fable seats picks Fable for very hard or very important work, so every pick
+    asks whether this work is that. It prints only: no pick, exit code or record field changes."""
+    return FABLE_CHECK % (model, effort)
+
+
+def print_fable_check(args, model, effort):
+    """stdout for a foreground spawn in text form; stderr where stdout is held to a shape (the JSON
+    form's one document, the detached caller's one line), where the caller summary reads it as
+    information (CallerSummary.INFO). The detached worker repeats the spawn's checks and stays
+    silent, so the line shows once; a dry run starts no helper and a resume makes no pick."""
+    if getattr(args, "as_worker", False):
+        return
+    line = fable_check_line(model, effort)
+    if getattr(args, "detach", False) or getattr(args, "format", "text") == "json":
+        sys.stderr.write(line + "\n")
+        sys.stderr.flush()
+    else:
+        print(line, flush=True)
+
+
+def running_total_line(close):
+    """The close summary's second line: what this helper and the run's helpers have cost so far.
+
+    A review loop's cost shows at each round, not only at the run's end (the waste diagnosis of 27
+    November 2026, which found review loops of three or more closes unseen until the run's end).
+    It reads the run record the close names (`a3_record`), up to and including this close, and
+    prints only: nothing here changes a decision, an exit code or a record field, and whatever fails
+    gives the line's `unread` form, never an error."""
+    try:
+        return _running_total_text(close)
+    except Exception as exc:          # print-only: no failure here may reach the close
+        return "running total: unread (%s: %s)" % (type(exc).__name__, exc)
+
+
+def _running_total_text(close):
+    """Each lane-closed line of the run is one pass. A Claude helper's total_cost_usd is a running
+    total of its session, so a session counts its last priced total; a session whose total falls
+    reads as neither and is summed, the overstatement and the safe direction, and the line says so.
+    A pass's minutes run from its lane-open or lane-resumed line (by pass_id) to its close, else its
+    duration_s."""
+    record, run, lane = close.get("a3_record"), close.get("run"), close.get("lane")
+    if not record or not run or not lane:
+        return "running total: unread (the close names no run record, run or lane)"
+    if not os.path.isfile(record):
+        return "running total: unread (no run record at %s)" % record
+    ident = lambda row: row.get("close_id") or row.get("pass_id") or (row.get("lane"), row.get("session_id"), row.get("ts"))
+    mine, closes, starts, damaged = ident(close), {}, {}, 0
+    with open(record, "r", encoding="utf-8", errors="replace") as handle:
+        for raw in handle:
+            try:
+                row = json.loads(raw)
+            except ValueError:
+                damaged += 1
+                continue
+            if not isinstance(row, dict) or row.get("run") not in (None, run):
+                continue
+            if row.get("event") in ("lane-open", "lane-resumed") and row.get("pass_id"):
+                starts[row["pass_id"]] = row.get("ts")
+            elif row.get("event") == "lane-closed":
+                closes[ident(row)] = row
+                if ident(row) == mine:
+                    break             # so far: the record up to this close, re-rendered later or not
+    closes[mine] = close
+
+    def stamp(value):
+        try:
+            return datetime.datetime.strptime(value, "%Y-%m-%dT%H:%M:%S%z")
+        except (TypeError, ValueError):
+            return None
+
+    def tally(rows):
+        usd, unpriced, untimed, minutes, fell, sessions = 0.0, 0, 0, 0.0, False, {}
+        for row in rows:
+            cost = row.get("total_cost_usd")
+            if isinstance(cost, bool) or not isinstance(cost, (int, float)) or not math.isfinite(cost):
+                unpriced += 1
+            else:
+                sessions.setdefault((row.get("lane"), row.get("session_id")), []).append(float(cost))
+            began, ended = stamp(starts.get(row.get("pass_id"))), stamp(row.get("ts"))
+            if began and ended and ended >= began:
+                minutes += (ended - began).total_seconds() / 60.0
+            elif isinstance(row.get("duration_s"), (int, float)) and not isinstance(row.get("duration_s"), bool):
+                minutes += row["duration_s"] / 60.0
+            else:
+                untimed += 1
+        for costs in sessions.values():
+            if all(b >= a for a, b in zip(costs, costs[1:])):
+                usd += costs[-1]
+            else:
+                usd += sum(costs)
+                fell = True
+        notes = (["%d unpriced" % unpriced] if unpriced else []) + (["%d untimed" % untimed] if untimed else []) \
+            + (["a session total falls, so summed"] if fell else [])
+        return usd, minutes, (" (%s)" % ", ".join(notes)) if notes else ""
+
+    rows = list(closes.values())
+    own = [row for row in rows if row.get("lane") == lane]
+    usd, minutes, note = tally(own)
+    run_usd, run_minutes, run_note = tally(rows)
+    helpers = len({row.get("lane") for row in rows})
+    return ("running total: lane %s %d pass%s · $%.2f · %.0f min of passes%s · run %s %d helper%s, %d pass%s · $%.2f · "
+            "%.0f min of passes%s%s"
+            % (lane, len(own), "" if len(own) == 1 else "es", usd, minutes, note, run, helpers,
+               "" if helpers == 1 else "s", len(rows), "" if len(rows) == 1 else "es", run_usd, run_minutes,
+               run_note, " · %d damaged record line%s skipped" % (damaged, "" if damaged == 1 else "s") if damaged else ""))
+
+
 def emit(summary, close, report_words, fmt, open_line=None, text=None):
     """Print the summary, full-text pointer and complete report by default.
     An explicitly requested preview keeps the pointer to the complete report (D8)."""
@@ -6489,6 +6709,7 @@ def emit(summary, close, report_words, fmt, open_line=None, text=None):
                           "report_cut": cut}, indent=1))
         return
     print(summary)
+    print(running_total_line(close))
     if close.get("notice"):
         print(a3_notice_text(close["notice"]))
     if void:
@@ -7265,7 +7486,7 @@ class CallerSummary:
     `finish` or `stop`, every hook is a no-op, so the worker and codex-lane.py, which call the shared
     functions, are unchanged and the worker's log gains nothing."""
 
-    INFO = re.compile(r"^(?:viewer: |lane\.py: viewer none · no window$|lane\.py: worker pid \d+ started )")
+    INFO = re.compile(r"^(?:viewer: |lane\.py: viewer none · no window$|lane\.py: worker pid \d+ started |fable check: )")
     REFUSAL = re.compile(r"PROBE FAILED: (.*)$")
 
     def __init__(self):
@@ -7787,11 +8008,14 @@ def cmd_spawn(args):
     # The brief's declarations: parsed here, checked once the read grants are resolved below,
     # every refusal before any record line and in the caller before any detach.
     declared = parse_declarations(brief, vault)
-    # Page fetches refuse here; a declaration that needs search alone waits for the tool list below.
-    refuse_web(declared, "a Claude lane cannot fetch pages: no per-spawn permission admits WebFetch "
-                         "and lane.py grants no shell network (a declaration that needs search alone "
-                         "opens with `search:`) — spawn it through codex-lane.py with --search",
-               search_ok=True)
+    # Page fetches refuse here outside the classes admitted to read pages; a declaration that needs
+    # search alone, and a page-fetch one on such a class, wait for the tool list below.
+    refuse_web(declared, "a Claude lane cannot fetch pages outside class %s: no per-spawn permission "
+                         "admits WebFetch on class `%s` and lane.py grants no shell network (a "
+                         "declaration that needs search alone opens with `search:`) — spawn it as "
+                         "class %s, or, %s, through codex-lane.py with --search"
+                         % (fetch_classes_text(), cls, fetch_classes_text(), GPT_SEAT_TEXT),
+               search_ok=True, fetch_ok=cls in WEB_FETCH_CLASSES)
     # Named hosts (HOST+): a Claude lane gets no network, so they refuse in enforce and are logged
     # in trial (DW-20261024-2); a detached worker repeats the check quietly.
     network_guard = claude_host_guard(declared, "spawn", quiet=bool(args.as_worker))
@@ -7851,23 +8075,40 @@ def cmd_spawn(args):
         die("class `%s` resolves to an empty tool list" % cls)
     # What the class definition allows, from the bytes the thin definition hashes: WebSearch joins
     # the row's tools where the definition allows it and the call named no --tools, and the
-    # per-spawn settings admit it (2026-10-10). WebFetch never joins.
+    # per-spawn settings admit it (2026-10-10). WebFetch never joins: it stands on the tool list only
+    # where the row or --tools names it, and only a class admitted to read pages keeps it there.
     allowed = []
     definition_path, definition_sha, agent = thin_definition(
         vault, cls, tools, "thin %s lane" % cls, allowed_out=allowed)
     search = "WebSearch" in allowed
+    fetch = fetch_admitted(cls, allowed)
     if search and not args.tools and "WebSearch" not in tools:
         tools.append("WebSearch")
         agent["tools"] = list(tools)
+    # Before the per-tool checks, so the reason is this one rather than "add --write".
+    barred = fetch_barred(tools) if fetch else []
+    if barred:
+        die("class `%s` reads web pages (WebFetch), so its lane holds no shell and no write tool, "
+            "only %s, whatever its row, an overlay or --tools says: %s refused — read pages in one "
+            "lane, and run commands or write in another"
+            % (cls, fetch_tools_text(), ", ".join(barred)))
     for tool in tools:
-        why = None if tool in row_tools else tool_refusal(tool, writes, search)
+        why = spawn_tool_refusal(tool, row_tools, writes, search, fetch)
         if why:
             die("--tools names %s, outside class `%s`'s tools (%s): %s"
-                % (tool, cls, ", ".join(row_tools), why))
+                % (tool, cls, ", ".join(row_tools), why)
+                if tool not in row_tools else
+                "class `%s`'s row lists %s: %s" % (cls, tool, why))
     search = search and "WebSearch" in tools
+    fetch = fetch and "WebFetch" in tools
     refuse_web(declared, "this lane gets no WebSearch for it (class `%s`'s definition does not allow "
-                         "it, or --tools leaves it out) — spawn it through codex-lane.py with --search"
-                         % cls, search_ok=search)
+                         "it, or --tools leaves it out) — spawn it as class %s, or, %s, through "
+                         "codex-lane.py with --search" % (cls, fetch_classes_text(), GPT_SEAT_TEXT),
+               search_ok=search, fetch_ok=fetch,
+               fetch_how="this lane gets no WebFetch for it (class `%s`'s definition does not allow "
+                         "it, or --tools leaves it out) — spawn it as class %s with WebFetch on its "
+                         "tool list, or, %s, through codex-lane.py with --search"
+                         % (cls, fetch_classes_text(), GPT_SEAT_TEXT))
 
     # The controls and the declared inputs, against the roots the lane's tools reach: the grants
     # (the writes among them), its input directory and the lane home, and the temporary roots only
@@ -7894,7 +8135,7 @@ def cmd_spawn(args):
     agents_json = json.dumps({cls: agent})
     # What the definition allows and this lane will not have: one line in the caller's terminal and
     # `tools_withheld` on lane-open; the tool list and the settings stay as composed (D24).
-    withheld = tools_withheld(allowed, tools, writes)
+    withheld = tools_withheld(allowed, tools, writes, fetch)
     notice = withheld_notice(cls, withheld)
     if notice and not args.as_worker:
         sys.stderr.write(notice + "\n")
@@ -7986,7 +8227,7 @@ def cmd_spawn(args):
     add_dirs = add_dirs_for(grants + [input_entry])
     grants_env = os.pathsep.join(reals(grants) + [input_entry["real"], home, "/tmp"])
     writes_env = os.pathsep.join(reals(writes))
-    settings, settings_allow = settings_for(home, writes, search)
+    settings, settings_allow = settings_for(home, writes, search, fetch)
     settings_text = json.dumps(settings, indent=2) + "\n"   # the bytes written below, hashed above them
     env = dict(os.environ)
     network_dropped = drop_inherited_network(env)   # [provisional] both modes (DW-20261024-2)
@@ -8073,7 +8314,7 @@ def cmd_spawn(args):
     # What holds this lane to hosts and what does not (DW-20261024-2): the inherited grant removed,
     # WebSearch, the shell's unbound programs and any tool server recorded, the guard's verdict.
     open_line.update(claude_network_fields(tools, search, args.mcp_config, network_dropped,
-                                           network_guard))
+                                           network_guard, fetch))
     # The lane's item for the window meter (package A2): --item, else the latest preceding
     # boundary's `to` (inferred, with its locator), else unassigned, under usage_item*; one rule,
     # shared with codex-lane.py through the sibling module. The explicit `item` above stays as is.
@@ -8093,6 +8334,8 @@ def cmd_spawn(args):
             print("  CLAUDE_CONFIG_DIR=%s" % config_dir)
         print("add-dirs: %s" % " ".join(add_dirs))
         print("settings (%s): allow %s" % (paths["settings"], settings_allow or "none"))
+        if settings.get("permissions", {}).get("deny"):
+            print("settings deny: %s" % settings["permissions"]["deny"])
         print("controls checked: %s" % json.dumps(controls_checked))
         if controls_pending:
             print("controls pending (checked at the close, on this pass's report): %s"
@@ -8118,6 +8361,7 @@ def cmd_spawn(args):
                  paths["input_dir"], os.path.basename(brief_copy)))
         return 0
 
+    print_fable_check(args, model, effort)
     if args.detach:
         # Every check above ran here, in the caller's terminal; the worker repeats them under the
         # session id and the cap chosen here and writes every record line.
@@ -8310,13 +8554,17 @@ def cmd_advise(args):
     successful `hold-beat` — and the line names which (critic F8, 2026-09-17). Work on disk is a
     report carrying a heading of the lane's report shape (report_on_disk) or a stage holding a
     non-empty file; a report that does not count is named with why."""
+    # Every line names where the recovery rules sit, read at this moment (plan T, the helper
+    # skill's trim of 30 November 2026): the break table and the retry rules the advice rests on.
+    def say(line):
+        print(line + " · the recovery table: the delegate skill's reference/break-continue.md")
     paths = store_paths(args.run, args.lane, args.record)
     if not os.path.isfile(paths["record"]):
         die("no spawn record at %s" % paths["record"])
     records = load_record(paths["record"])
     opened, spawned, closed = lane_state(records, args.lane)
     if not closed:
-        print("advise: unknown · lane %s/%s has no lane-closed yet (watch it first)" % (args.run, args.lane))
+        say("advise: unknown · lane %s/%s has no lane-closed yet (watch it first)" % (args.run, args.lane))
         return 0
     cls = str(closed.get("exit_class") or "unstated")
     last = parse_ts(closed.get("ts"))
@@ -8359,29 +8607,31 @@ def cmd_advise(args):
     if cls == "network":
         inputs += " · wait until the API answers; no usage-limit reset wait"
     if cls == "refusal":
-        print("advise: family-fallback · %s · a refusal is never resumed (CLAUDE.md section 11)" % inputs)
+        say("advise: family-fallback · %s · a refusal is never resumed (CLAUDE.md section 11)" % inputs)
         return 0
     # The retry rule is the delegate skill's, named rather than restated (2026-10-11): §4's
-    # "Progress-judged retries" for these four classes, one fresh re-spawn for other failures.
+    # "Progress-judged retries" for these four classes; for other failures one fresh re-spawn by default, each
+    # further one only with a fix for a new, clear cause (BW48, 1 December 2026).
     if cls in ("deadline", "stall", "max-turns"):
-        print("advise: restart · %s · a %s close restarts from the partial output, never a resume; "
+        say("advise: restart · %s · a %s close restarts from the partial output, never a resume; "
               "another attempt follows the skill's \"Progress-judged retries\" (a fresh lane, a changed "
               "brief and the failure note, only with a fix for a new, clear cause; else the step returns "
               "to the head)" % (inputs, cls))
         return 0
     if cls in ("error", "spawn-failed", "killed"):
-        print("advise: restart · %s · a %s close restarts from the partial output, never a resume; "
-              "the skill's rule for other failures: one fresh re-spawn with a changed brief and the "
-              "failure note, and a second failure returns the step to the head" % (inputs, cls))
+        say("advise: restart · %s · a %s close restarts from the partial output, never a resume; "
+              "the skill's rule for other failures: by default one fresh re-spawn with a changed brief and "
+              "the failure note, and each further one only with a fix for a new, clear cause, its reason "
+              "recorded; otherwise the step returns to the head" % (inputs, cls))
         return 0
     if cls == "budget":
-        print("advise: restart · %s · a budget close follows the skill's \"Progress-judged retries\" (a "
+        say("advise: restart · %s · a budget close follows the skill's \"Progress-judged retries\" (a "
               "fresh lane with a changed brief only with a fix for a new, clear cause; else the step "
               "returns to the head), or is resumed only through `resume` with a raised --budget-usd "
               "inside its window" % inputs)
         return 0
     if cls == "completed":
-        print("advise: resume · %s · a review's findings go back to the helper that made the work; a "
+        say("advise: resume · %s · a review's findings go back to the helper that made the work; a "
               "fresh helper with a compact hand-off only where its record is gone, its context is spent, "
               "or the review asks, with its reason, for the fix to go to a seat that has not seen the work%s"
               % (inputs, "; past the %d-minute cache window the resume takes --late with "
@@ -8389,25 +8639,25 @@ def cmd_advise(args):
                  if age is not None and age > RESUME_WINDOW_S else ""))
         return 0
     if age is None:
-        print("advise: unknown · %s · the close carries no parseable ts" % inputs)
+        say("advise: unknown · %s · the close carries no parseable ts" % inputs)
         return 0
     warm = age <= RESUME_WINDOW_S
     if warm:
-        print("advise: resume · %s · the cache is warm (under %d min)" % (inputs, RESUME_WINDOW_S // 60))
+        say("advise: resume · %s · the cache is warm (under %d min)" % (inputs, RESUME_WINDOW_S // 60))
         return 0
     if memory is None:
-        print("advise: resume · %s · the memory at close is unknown, so the stop-reason rule alone applies: "
+        say("advise: resume · %s · the memory at close is unknown, so the stop-reason rule alone applies: "
               "a limit or network close resumes (D29)" % inputs)
         return 0
     if not on_disk:
-        print("advise: resume · %s · the cache is cold but nothing of the lane's work is on disk, so one cold "
+        say("advise: resume · %s · the cache is cold but nothing of the lane's work is on disk, so one cold "
               "re-read beats re-running the whole task (D29)" % inputs)
         return 0
     if memory is not None and memory <= orientation:
-        print("advise: resume · %s · the cache is cold but the memory is under the lane's own orientation "
+        say("advise: resume · %s · the cache is cold but the memory is under the lane's own orientation "
               "cost (%s, its first call)" % (inputs, format(orientation, ",")))
         return 0
-    print("advise: restart · %s · the cache is cold, the work is on disk and the memory is %s: a re-spawn from "
+    say("advise: restart · %s · the cache is cold, the work is on disk and the memory is %s: a re-spawn from "
           "the partial output is the cheaper path" % (inputs, "large" if memory is not None else "unknown"))
     return 0
 
@@ -8459,6 +8709,14 @@ def cmd_resume(args):
             "first" % (args.run, args.lane))
     if closed.get("exit_class") == "spawn-failed":
         die("lane %s/%s never started (spawn-failed); re-spawn it" % (args.run, args.lane))
+    # A lane holding WebFetch holds no shell and no write tool (fetch_barred): where its lane-open
+    # admitted WebFetch (lane_open_fetches, the key the page-fetch check below reads), the tools it
+    # recorded are checked before a beat or a resume writes or starts anything.
+    barred = fetch_barred(opened.get("tools")) if lane_open_fetches(opened) else []
+    if barred:
+        die("lane %s/%s holds WebFetch beside %s on its lane-open: a lane that reads web pages holds "
+            "no shell and no write tool, only %s, so it is not resumed — re-spawn it without them"
+            % (args.run, args.lane, ", ".join(barred), fetch_tools_text()))
     # Nothing else may enter the session while a beat is in flight (critic F4, 2026-09-17): the
     # beat's own record line lands only when its call returns, so the session claim is what a
     # resume — a real one or a second beat — can see meanwhile. This is the early reading, for a
@@ -8582,13 +8840,17 @@ def cmd_resume(args):
         refuse_doubled_root(args.brief, brief, vault)
         declared = parse_declarations(brief, vault)     # checked below, against the lane-open's grants
         # A declaration that needs search alone passes where the lane-open's tools and settings
-        # carry WebSearch; page fetches never do.
+        # carry WebSearch; page fetches pass only on a class admitted to read pages whose lane-open's
+        # tools and settings carry WebFetch.
         search_ok = "WebSearch" in (opened.get("tools") or []) and \
             "WebSearch" in (opened.get("settings_allow") or [])
+        fetch_ok = lane_open_fetches(opened)
         refuse_web(declared, "a Claude lane cannot fetch pages: no per-spawn permission admits "
-                             "WebFetch and lane.py grants no shell network (search alone needs a "
-                             "`search:` declaration and a lane-open carrying WebSearch) — re-spawn it "
-                             "through codex-lane.py with --search", search_ok=search_ok)
+                             "WebFetch on this lane and lane.py grants no shell network (search alone "
+                             "needs a `search:` declaration and a lane-open carrying WebSearch) — "
+                             "re-spawn it as class %s, or, %s, through codex-lane.py with --search"
+                             % (fetch_classes_text(), GPT_SEAT_TEXT), search_ok=search_ok,
+                   fetch_ok=fetch_ok)
         network_guard = claude_host_guard(declared, "resume", quiet=bool(args.as_worker))
 
     # The lane's reason has not changed, so the resumed call is tallied under the letter its spawn

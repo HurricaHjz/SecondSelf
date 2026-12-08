@@ -272,6 +272,14 @@ A record whose text opens with a relay tag from another session is also listed w
 the turns and above the first of them, under `## Relayed messages` with its sender (`name (from)`
 where the tag names a `from-name` too) or "(no sender named)", every line quoted; the listing
 changes no record's reading and no count (`notes.relays_listed`).
+Since 2026-11-30 a keeper message (a record opening with the keeper's mark and saying it is not
+the owner's words), a slash command that is his act (one with no arguments, or one of the
+harness's own, HARNESS_COMMANDS, with or without them) and a command's output are not human
+turns (`excluded.keeper`, `excluded.command`, `excluded.command_output`): each is listed whole
+above the turns under `## Keeper messages and commands`, a command with its arguments and its
+output; any other command with arguments stays his turn; his words beside a keeper message are
+kept with it cut out (`notes.keeper_cut`), and a turn whose record the reading cannot place is
+kept and named (`notes.unplaced`).
 An assistant record holding only tool calls is a tool-call turn headed `assistant · tool calls`:
 one line per call with the tool's name and the input field naming what it acted on (Bash
 `command`, Read/Edit/Write `file_path`, Grep/Glob `pattern`, any other tool its name alone), each
@@ -295,7 +303,10 @@ hook's measure() skips it.
 to talk to, P4): it appends the session's human turns, as the extraction above reads them, that
 PATH does not hold yet, each verbatim under `## Turn N · <UTC time>` (N its place among the human
 turns, the time the record's own moved to UTC) with every line quoted, so the owner's words reach
-a decisions file by program and no session retypes them. A turn the extraction cannot show is
+a decisions file by program and no session retypes them. A keeper message or a slash command
+that is his act is never written as a turn; a file an earlier reading wrote with one as a turn
+is kept, that turn left as it stands and named, the file keeping its numbers and numbering his
+later turns on from its last one by one. A turn the extraction cannot show is
 the owner's (the words after a relay's close, words opening with a tag as a harness record's do,
 words beside a tool result, a replay's tail, the start message this program gives a head it
 starts) is written with a note below its words saying it is
@@ -547,9 +558,10 @@ Armed: AIMYTH_HANDSOFF=1 in the environment, or the marker file armed-<sid> in A
 (two or three ascending edges; the second is the gate's threshold) and AIMYTH_CONTEXT_WINDOW,
 read through the watermark hook's own bands() and window() so gate and prompt line agree. The
 head's transcript is <sid>.jsonl under the vault's dashed project directory beneath the head's
-projects folder (head_projects_root: AIMYTH_PROJECTS_DIR, else the login folder its own
-head-successor records as config_dir, else the caller's CLAUDE_CONFIG_DIR, each with
-/projects, else ~/.claude/projects), the session id from the LAST run-open,
+projects folder (head_projects_root: AIMYTH_PROJECTS_DIR, else what its own head-successor
+records, the projects_root it was started under or its config_dir with /projects or the default;
+a session no head-successor names, the caller's CLAUDE_CONFIG_DIR with /projects, else
+~/.claude/projects), the session id from the LAST run-open,
 run-resume or head-successor event; the dashed form replaces every non-alphanumeric character
 with a dash (the harness's encoding, checked against a live projects root). measure() is
 imported from the hooks directory's context-watermark.py beside this script's tree, never
@@ -865,9 +877,11 @@ supervisor's wait on an `unsucceeded` stop shrinks to STARTER_GONE_TICKS ticks o
 own starter has aborted and a re-called starter would wait on a pid (SILENCE_PROXY_S +
 SILENCE_POLL_S + a tick when it would wait for silence), and the starter's timeout note names the
 head's own process and its shell children. At the hard band the hook `handsoff-gate.py` admits
-TaskStop and `handsoff.py close` for the run's last lead alone (no successor left on a decided
-cap, and the calling session the record's current head), through last_lead_state; when that
-cannot be read its deny stands (the owner's decision of 2026-10-30).
+TaskStop and `handsoff.py close` for any armed lead, as its choice by judgement in place of the
+hand-over, its reason recorded in a decision line on the run record (`handsoff.py decision`,
+which the hook also admits there), each TaskStop and close logged as `allow-hard-band` (the
+owner's decision of 2026-11-04, which replaced the last-lead allowance of 2026-10-30); the hook
+reads no run record for it, and last_lead_state below is no longer its caller.
 
 The fixes of 2026-10-10 (the register entries each names). The run figure (run_spend) is a floor
 while any lane still runs — no close yet, or an open pass after its last close — and a closed lane
@@ -940,7 +954,12 @@ except ImportError:
 HEAD_EVENTS = ("run-open", "run-resume", "head-exit", "head-successor")
 SESSION_EVENTS = ("run-open", "run-resume", "head-successor")   # each names the head's session
 START_EVENTS = SESSION_EVENTS + ("head-resumed",)   # each starts a head process the supervisor owns
-HEAD_EFFORT_DEFAULT = "max"   # the owner's head rule of 2026-09-04, where nothing else names one
+# A launched head's effort where nothing names one: the owner's rule of 28 November 2026 (work-list
+# line DW-20261128-3, wording W4): xhigh by default, max a departure with its stated reason and high
+# where the pre-flight names a closed, mechanical chain, both named by the caller; an effort named on
+# the command line or on the record survives launch, resume and succession (resolve_head_effort, A4).
+# It replaces max, the head rule of 2026-09-04.
+HEAD_EFFORT_DEFAULT = "xhigh"
 # A head at work on an item.
 ITEM_WORK_EVENTS = ("decision", "lane-open", "lane-resumed", "phase-boundary")
 BOUNDARY_LINE_RE = re.compile(r"handsoff\.py\s+boundary\b|`boundary`")   # the command, never the word
@@ -1715,14 +1734,17 @@ def successors_clause(s):
 
 
 def last_lead_state(sid):
-    """("last" | "not-last" | "undecided", text) for the hard-band hook (handsoff-gate.py; the
-    owner's decision of 2026-10-30 that the run's last lead may still stop its background tasks
-    and close the run at the 90 % edge). `last` only when the run has no successor left on a
+    """("last" | "not-last" | "undecided", text): whether `sid` is the run's last lead. Written for
+    the hard-band hook's allowance of 2026-10-30, by which the run's last lead alone could still
+    stop its background tasks and close the run at the 90 % edge; since the owner's decision of
+    2026-11-04 the hook admits those calls for any armed lead and no longer calls this, which only
+    its tests do now. `last` only when the run has no successor left on a
     decided cap AND `sid` is the record's current head session (head_session), so another armed
-    session of the run is never let through (review CR-CAP2 finding 1). The run is found as the
+    session of the run was never let through (review CR-CAP2 finding 1). The run is found as the
     head fence finds it: AIMYTH_HANDSOFF_RUN, else the state directory's `run-<sid>` pointer (one
     line). It never raises and never prints to stdout: a premise failure, die()'s SystemExit
-    included, is `undecided` with the premise named, and the hook then keeps its deny. A record
+    included, is `undecided` with the premise named (on which the hook, while it called this,
+    kept its deny). A record
     with any unreadable line (read_record's count: a torn or malformed row) is such a premise,
     whatever its readable rows show, since that line may be a newer head start or resume, which
     would change the count or the current lead (build review RV-CAP4 finding F1)."""
@@ -2690,23 +2712,44 @@ def head_projects_root(events, sid):
     """(projects folder, source) for head session `sid`, or (None, why) when the record names a
     login folder that cannot be read as one (register entry 2026-11-12 02:38 b: a head started
     under a login folder was metered only when AIMYTH_PROJECTS_DIR named that folder by hand).
-    In order: AIMYTH_PROJECTS_DIR when set and not empty; else the last `head-successor` for the
-    session carrying a non-empty string `config_dir`, as `<config_dir>/projects` (a null or
-    absent value falls through, and a relative one is read against the vault root, the head's
-    working directory); else this process's CLAUDE_CONFIG_DIR when set and not empty, as
-    `<it>/projects` (lane.py's `config_home` and watch.py's `projects_root` order); else
+    In order: AIMYTH_PROJECTS_DIR when set and not empty (the hand override). Else, where the
+    starter started the session (a `head-successor` naming it), that record decides, never the
+    caller's environment (reviewer R-FIX, N2: a head on the default login, closed or metered from
+    a shell whose CLAUDE_CONFIG_DIR names another login, read as missing): the newest such event's
+    `projects_root`, the folder the head was started to write under (head_start_projects_root),
+    else its `config_dir` as `<config_dir>/projects` (a relative one read against the vault root,
+    the head's working directory), else ~/.claude/projects, the default, which is where a head the
+    record names no login for was started from before `projects_root` was recorded. Where the
+    record holds no start of the session (an attended head, or no events: measure_head's call),
+    the caller is the only evidence: its CLAUDE_CONFIG_DIR when set and not empty, as
+    `<it>/projects` (lane.py's `config_home` and watch.py's `projects_root` order), else
     ~/.claude/projects. A recorded value that is not a string, or a folder that is not a
     directory, is a reason and never a silent fall-back to another folder."""
     given = os.environ.get(PROJECTS_ENV)
     if given:
         return os.path.realpath(os.path.expanduser(given)), PROJECTS_ENV
+    default = os.path.realpath(os.path.expanduser(os.path.join("~", ".claude", "projects")))
     for ev in reversed(events or []):
         if ev.get("event") != "head-successor" or ev.get("session_id") != sid:
             continue
+        stamp = ev.get("ts") or "no ts"
+        recorded = ev.get("projects_root")
+        if recorded is not None and recorded != "":
+            if not isinstance(recorded, str):
+                return None, ("the projects_root recorded for session %s on head-successor at %s "
+                              "is not a path (%s)" % (sid, stamp, type(recorded).__name__))
+            folder = os.path.expanduser(recorded)
+            if not os.path.isabs(folder):
+                folder = os.path.join(vault_root(), folder)
+            folder = os.path.realpath(folder)
+            if not os.path.isdir(folder):
+                return None, ("the projects folder %s recorded for session %s (head-successor at "
+                              "%s) is not a directory" % (folder, sid, stamp))
+            return folder, "projects_root %s on head-successor at %s" % (folder, stamp)
         value = ev.get("config_dir")
         if value is None or value == "":
-            continue
-        stamp = ev.get("ts") or "no ts"
+            return default, ("the default: the head-successor at %s for session %s records no "
+                             "login folder" % (stamp, sid))
         if not isinstance(value, str):
             return None, ("the config_dir recorded for session %s on head-successor at %s is not "
                           "a path (%s)" % (sid, stamp, type(value).__name__))
@@ -2724,8 +2767,19 @@ def head_projects_root(events, sid):
         return (os.path.join(os.path.realpath(os.path.expanduser(caller)), "projects"),
                 "the caller's CLAUDE_CONFIG_DIR (the record names no login folder for session %s)"
                 % sid)
-    return (os.path.realpath(os.path.expanduser(os.path.join("~", ".claude", "projects"))),
-            "the default: neither the record nor the caller names a login folder")
+    return default, "the default: neither the record nor the caller names a login folder"
+
+
+def head_start_projects_root(config_dir):
+    """The projects folder a head the starter starts writes under, recorded on its head-successor
+    as `projects_root` (head_projects_root reads it): `<config_dir>/projects` for --config-dir
+    (relative: against the vault root, the head's working directory), else `<the starter's own
+    CLAUDE_CONFIG_DIR>/projects`, which the head inherits (head_env), else ~/.claude/projects."""
+    home = config_dir or os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join("~", ".claude")
+    home = os.path.expanduser(home)
+    if not os.path.isabs(home):
+        home = os.path.join(vault_root(), home)
+    return os.path.join(os.path.realpath(home), "projects")
 
 
 def root_note(source):
@@ -3858,6 +3912,8 @@ def start_up_written(events, i, sid):
 LAUNCH_LANE_STARTS = ("lane-open", "lane-resumed")         # an attempt of a helper begins here
 LAUNCH_LANE_SPAWNS = ("lane-spawned", "lane-respawned")    # its process started
 LAUNCH_LANE_ACTIVITY = ("lane-session",)                   # the Codex CLI's thread began: a model call
+# lane_activity_stamp's why when a helper's transcript can settle neither silent nor working
+CANNOT_DECIDE = "cannot decide: "
 
 
 def parse_lane_list(text):
@@ -3885,10 +3941,68 @@ def launch_anchor(events):
     return i if i >= 0 and events[i].get("event") != "head-exit" else -1
 
 
+def lane_projects_root(events, start, lane):
+    """(projects folder, None) a Claude helper's transcript sits under, or (None, why) when the
+    record names a login folder that cannot be read as one (register entry 2026-11-27 21:36: a
+    helper started with --config-dir writes under `<config_dir>/projects`, and the check that
+    looked under the default folder alone read six working helpers as silent). The folder is
+    read from the attempt's own start event when it records one, else from the lane's newest
+    lane-open at or before it (a lane-resumed records none: lane.py's resume runs under the
+    open's). First the `projects_root` the start recorded, the folder lane.py itself reads the
+    transcript from (its projects_root_for: --projects-root, else <--config-dir or the caller's
+    CLAUDE_CONFIG_DIR>/projects), so a login inherited from the environment, which records
+    `config_dir` null, is read where it writes (reviewer R-FIX, M1); else `<config_dir>/projects`
+    and nothing else. A transcript under another folder is not this helper's work
+    (lane_activity_stamp reads one under the default folder as cannot decide). Neither recorded
+    (None, empty or no key): projects_root() as before (the default folder, or
+    AIMYTH_PROJECTS_DIR). A value that is not a string, a relative path (lane.py records an
+    absolute one) or a folder that is not a directory is a reason, never a fall-back: the
+    caller cannot decide."""
+    for i in range(start, -1, -1):
+        ev = events[i]
+        if ev.get("lane") != lane or ev.get("event") not in LAUNCH_LANE_STARTS:
+            continue
+        if "config_dir" not in ev and "projects_root" not in ev and ev.get("event") != "lane-open":
+            continue
+        value, stamp = ev.get("config_dir"), "%s at %s" % (ev.get("event"), ev.get("ts", "no ts"))
+        recorded = ev.get("projects_root")
+        if recorded is not None and recorded != "":
+            if not isinstance(recorded, str):
+                return None, ("the projects_root on its %s is not a path (%s)"
+                              % (stamp, type(recorded).__name__))
+            folder = os.path.expanduser(recorded)
+            if not os.path.isabs(folder):
+                return None, ("the projects_root on its %s is relative (%s), and lane.py records "
+                              "an absolute one" % (stamp, recorded))
+            folder = os.path.realpath(folder)
+            if not os.path.isdir(folder):
+                return None, ("its recorded projects folder %s (projects_root on its %s) is not a "
+                              "directory" % (folder, stamp))
+            return folder, None
+        if value is None or value == "":
+            return projects_root(), None
+        if not isinstance(value, str):
+            return None, ("the config_dir on its %s is not a path (%s)"
+                          % (stamp, type(value).__name__))
+        home = os.path.expanduser(value)
+        if not os.path.isabs(home):
+            return None, ("the config_dir on its %s is relative (%s), and lane.py records an "
+                          "absolute one" % (stamp, value))
+        root = os.path.join(os.path.realpath(home), "projects")
+        if not os.path.isdir(root):
+            return None, ("its login folder's projects folder %s (config_dir on its %s) is not a "
+                          "directory" % (root, stamp))
+        return root, None
+    return projects_root(), None
+
+
 def lane_activity_stamp(events, start, lane, opened, spawned):
     """(epoch, how) of the helper's latest activity in its transcript or session file, else
-    (None, why). A Claude helper: the last stamped record of the transcript its session id names
-    under the projects root. A Codex helper: the last stamped record of its session file under the
+    (None, why); the why starts CANNOT_DECIDE where the transcript can settle neither silent nor
+    working: a recorded login folder that cannot be read, or no transcript under it while one of
+    its session sits under the default folder. A Claude helper: the last stamped record of the
+    transcript its session id names under its own projects folder (lane_projects_root). A Codex
+    helper: the last stamped record of its session file under the
     Codex home (the thread id from its lane-session line), else the mtime of the wrapper's events
     log, which its stream writes."""
     if (opened or {}).get("harness") == "codex" or (spawned or {}).get("harness") == "codex":
@@ -3911,7 +4025,7 @@ def lane_activity_stamp(events, start, lane, opened, spawned):
     sid = (spawned or {}).get("session_id") or (opened or {}).get("session_id")
     if not isinstance(sid, str) or not TOKEN_RE.fullmatch(sid):
         return None, "no session id on the record"
-    path, why = lane_transcript_path(sid)
+    path, why, _ = lane_transcript_for(events, lane, sid, upto=start)
     if path is None:
         return None, why
     t, how = file_last_stamp(path)
@@ -3966,10 +4080,13 @@ def lane_attempt_verdict(events, anchor, lane):
                 and t is not None and t >= t_open:
             activity = "record %s at %s" % (ev.get("event"), ev.get("ts"))
             break
+    undecided = None
     if activity is None:
         t, how = lane_activity_stamp(events, start, lane, opened, spawned)
         if t is not None and t > t_open:
             activity = "%s at %s" % (how, fmt_ts(t))
+        elif t is None and how.startswith(CANNOT_DECIDE):
+            undecided = how[len(CANNOT_DECIDE):]
     if spawned is None:
         return "opening", "%s at %s, and no process started yet (no %s)" % (
             opened.get("event"), opened.get("ts"), " or ".join(LAUNCH_LANE_SPAWNS))
@@ -3988,6 +4105,14 @@ def lane_attempt_verdict(events, anchor, lane):
         return "progressing", "%s · %s" % (activity, live)
     if alive is None:
         return "unverified", "no activity since its open at %s, and %s" % (opened.get("ts"), live)
+    if undecided:
+        # Cannot decide (register entry 2026-11-27 21:36): its transcript's folder is unreadable, or
+        # its transcript is not where its login writes, so neither silent nor working; like every
+        # state short of progressing it certifies nothing, and at the deadline the check reads NOT
+        # CLEAN naming this reason.
+        return "unverified", ("opened at %s, %s, and no record event since its open; its "
+                              "transcript cannot settle it: %s"
+                              % (opened.get("ts"), live, undecided))
     return "silent", ("opened at %s, %s, and no record or transcript event since its open"
                       % (opened.get("ts"), live))
 
@@ -4626,26 +4751,76 @@ def lane_transcript_bill(close, events=None, index=None):
                 break
     if not isinstance(sid, str) or not TOKEN_RE.fullmatch(sid):
         return None, "the close names no lane session id"
-    transcript, why = lane_transcript_path(sid)
+    if events is not None:
+        lane = close.get("lane")
+        transcript, why, root = lane_transcript_for(events, lane, sid, index)
+    else:
+        (transcript, why), root = lane_transcript_path(sid), None
     if transcript is None:
         return None, why
-    usd, how = session_bill(sid, transcript)
+    usd, how = session_bill(sid, transcript, root=root)
     if spawned is not None:
         how += " (the session id of its %s at %s)" % (spawned.get("event"),
                                                        spawned.get("ts", "no ts"))
     return usd, how
 
 
-def lane_transcript_path(sid):
+def lane_transcript_path(sid, root=None):
     """(path, None) for the one transcript a lane session id names under the projects root —
-    any project directory, never a guessed one; (None, why) when there is none or several."""
-    root = projects_root()
+    any project directory, never a guessed one; (None, why) when there is none or several.
+    `root` is the helper's own projects folder (lane_projects_root), projects_root() when none
+    is given."""
+    root = root or projects_root()
     hits = sorted(globmod.glob(os.path.join(root, "*", sid + ".jsonl")))
     if not hits:
         return None, "no transcript for lane session %s under %s" % (sid, root)
     if len(hits) > 1:
         return None, "%d transcripts for lane session %s under %s" % (len(hits), sid, root)
     return hits[0], None
+
+
+def lane_root_for(events, lane, sid, upto=None):
+    """(projects folder, None) a Claude helper's session `sid` writes under, or (None, why) when
+    its recorded login folder cannot be read as one: lane_projects_root from the lane's newest
+    start (LAUNCH_LANE_STARTS) at or before index `upto` that names `sid`, else its newest start
+    there; a lane the record shows no start of reads under projects_root(), as before."""
+    end = len(events) - 1 if upto is None else min(upto, len(events) - 1)
+    newest = None
+    for i in range(end, -1, -1):
+        ev = events[i]
+        if ev.get("lane") != lane or ev.get("event") not in LAUNCH_LANE_STARTS:
+            continue
+        if ev.get("session_id") == sid:
+            return lane_projects_root(events, i, lane)
+        if newest is None:
+            newest = i
+    if newest is None:
+        return projects_root(), None
+    return lane_projects_root(events, newest, lane)
+
+
+def lane_transcript_for(events, lane, sid, upto=None):
+    """(path, why, projects folder) for a Claude helper's session `sid`: its one transcript under
+    the helper's own login (lane_root_for; fault entry 2026-11-27 21:36, and the run meter's
+    `unmetered: lane …` of 29 November 2026, where three helpers on a second login were looked
+    for under the default folder alone). Every reader of a helper's transcript goes through it:
+    the launch check, the run's spend (gate, boundary, close, run-spend), the waste table's
+    transcript bill and a hold's last call. A path of None carries the why; it starts
+    CANNOT_DECIDE where the record and the disk cannot settle it: a recorded login folder that
+    cannot be read (the folder is then None too), or no transcript under it while one of the
+    session sits under the default folder, which that login does not write to, so it is never
+    read as this helper's."""
+    root, why = lane_root_for(events, lane, sid, upto)
+    if root is None:
+        return None, CANNOT_DECIDE + why, None
+    path, why = lane_transcript_path(sid, root)
+    if path is None:
+        default = projects_root()
+        if os.path.realpath(root) != default and lane_transcript_path(sid, default)[0] is not None:
+            return None, (CANNOT_DECIDE + "%s; yet a transcript of its session sits under the "
+                          "default folder %s, which its recorded login does not write to"
+                          % (why, default)), root
+    return path, why, root
 
 
 def head_figure(line):
@@ -5569,8 +5744,8 @@ def run_spend(events, run, path=None, session_line=None, use_cache=True, write_c
             gap = "; ".join(gaps)
             metered_sum, metered_n, hows = 0.0, 0, []
             for sid in lane["sids"]:
-                transcript, why = lane_transcript_path(sid)
-                usd, how = (None, why) if transcript is None else meter(sid, transcript)
+                transcript, why, root = lane_transcript_for(events, name, sid)
+                usd, how = (None, why) if transcript is None else meter(sid, transcript, root)
                 if usd is None:
                     hows.append("%s: %s" % (sid[:8], how))
                 else:
@@ -5597,8 +5772,9 @@ def run_spend(events, run, path=None, session_line=None, use_cache=True, write_c
             # (register entry 2026-09-30 03:21: a lane's figure changed source at its close, from
             # its transcript to a lower recorded cost, and the run figure fell while lanes still
             # spent). A lane whose transcript cannot be found or metered keeps its recorded figure.
-            transcript, why = lane_transcript_path(lane["sids"][0])
-            usd, how = (None, why) if transcript is None else meter(lane["sids"][0], transcript)
+            transcript, why, root = lane_transcript_for(events, name, lane["sids"][0])
+            usd, how = ((None, why) if transcript is None
+                        else meter(lane["sids"][0], transcript, root))
             if usd is not None and usd > recorded:
                 fig, kind = usd, "metered"
                 src = ("the larger of the transcript's $%.2f (%s) and the recorded $%.2f (%s)"
@@ -6931,9 +7107,11 @@ def cmd_item_done(a):
     append_record(path, ev)
     say("item-done: %s recorded on %s" % (", ".join(items), a.run))
     if mark.get("completion") == "done-unverified":
-        say("item-done: recorded done-unverified (%s) · held for the owner: the console and the "
-            "close count %s held, never done, until a later head-model check of session %s reads "
-            "verified" % (mark["completion_why"], ", ".join(items), mark["completion_session"]))
+        say("item-done: recorded done-unverified (%s) · the console and the close count %s done "
+            "only once a later head-model check of session %s reads verified (the next gate or "
+            "boundary, or the close's own check at the latest); a check that reads the model and "
+            "doubts it holds it for the owner" % (mark["completion_why"], ", ".join(items),
+                                                  mark["completion_session"]))
     return 0
 
 
@@ -8310,7 +8488,7 @@ def cmd_handoff(a):
     return 0
 
 
-def resume_instruction(run, ho):
+def resume_instruction(run, ho, config_dir=None):
     """The first message of every head started fresh from the hand-off (the starter `successor`
     detaches and the supervisor's own successor start, both through start_head): fixed text
     naming the run and the hand-off's absolute path, composed here and never read from the
@@ -8344,10 +8522,20 @@ def resume_instruction(run, ho):
     session (register entry 2026-11-10 11:56: successor heads ran on the defaults). The command is
     spelled as by_hand_line spells the owner's: the absolute interpreter (interpreter(), never a
     bare `python3`, which a shell may map to another program: register entry 2026-09-30 17:36),
-    `-B`, the derived path."""
+    `-B`, the derived path. The hands-off rules live in the delegate skill's reference/handsoff.md
+    (plan T, the trim of 30 November 2026), read at that moment rather than with the skill's core:
+    a fresh head holds none of them yet, so the message orders the file read whole before its first
+    gate. A head the starter runs under a login folder (`config_dir`, the --config-dir of successor)
+    is also told how it starts a seat on the main login (fault [2026-11-30 22:10 b]: a head under a
+    login folder that names no --config-dir for a seat starts it on its own login)."""
     path = os.path.realpath(ho)
     read_text(path, "hand-off")   # an unreadable hand-off stops the start, as it always has
     rid = token(run, "run id")
+    rules = os.path.join(os.path.dirname(os.path.abspath(__file__)), "reference/handsoff.md")
+    login = ("You run under the login folder %s (CLAUDE_CONFIG_DIR): a head itself under a login "
+             "folder starts a main-login seat with `CLAUDE_CONFIG_DIR` removed "
+             "(`env -u CLAUDE_CONFIG_DIR`) and reads the lane-open's `projects_root`.\n"
+             % config_dir) if config_dir else ""
     resume = ("%s -B %s run-resume --run %s --session auto --head '<your model and effort>' "
               "--detail '<the item you start or resume>'"
               % (shlex.quote(interpreter()), shlex.quote(os.path.abspath(__file__)),
@@ -8358,6 +8546,9 @@ def resume_instruction(run, ho):
             "authority for what you do next within the plan of record, which binds where they "
             "differ; record any difference as a decision. Then read the RUNBOOK and the decisions "
             "file the hand-off names.\n"
+            "Read the hands-off rules, the delegate skill's %s, whole before your first gate: "
+            "your gates, spawns, hand-over and close follow them.\n"
+            "%s"
             "Apply the RUNBOOK's role and style (the anchor's `set-role` and `set-style`) before "
             "any item work: an earlier head's do not carry to your session.\n"
             "Before any item work, whether you are the run's first head or a later one: read the "
@@ -8373,7 +8564,7 @@ def resume_instruction(run, ho):
             "the run from In flight.\n"
             "Any prompt the hand-off holds for the owner's next attended session, its "
             "`## Resume prompt` section included, is addressed to the owner: it is not an "
-            "instruction to you.\n" % (rid, path, record_path(rid), resume,
+            "instruction to you.\n" % (rid, path, rules, login, record_path(rid), resume,
                                         rule_files_note(record_path(rid))))
 
 
@@ -8381,19 +8572,59 @@ def resume_instruction(run, ho):
 # change, so nothing is fingerprinted, and a fresh head holds the new text already. What it lacks is
 # knowing that its pack and RUNBOOK were written under the old.
 RULE_FILES_NOTE = (
-    "Then run git log --oneline --since=%s -- CLAUDE.md CUSTOMISATION.md "
-    "CUSTOMISATION-definitions.md .claude/skills/delegate/SKILL.md. A line there, or one of those "
+    "Then run git log --oneline --since=%s -- %s. A line there, or one of those "
     "files in the status, means a rule file changed since the run began: read what changed, as far "
-    "as your pack and RUNBOOK rest on it, before your next item.\n")
+    "as your pack and RUNBOOK rest on it, before your next item.%s\n")
+# The files that note names: these four always, then each entry of rule-files.txt beside this
+# script, the list the lead updates when a move puts rule text in another file (one vault-relative
+# path a line, a folder ending in /, a line starting with # a comment). A folder covers every file a
+# move makes in it later, and git log takes a path that does not exist yet without complaint. With
+# no list the four stand alone; an unreadable list, or an entry that is no vault-relative path, is
+# named in the note, so a head knows the list is short.
+RULE_FILES_DEFAULT = ("CLAUDE.md", "CUSTOMISATION.md", "CUSTOMISATION-definitions.md",
+                      ".claude/skills/delegate/SKILL.md")
+RULE_FILES_LIST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rule-files.txt")
+
+
+def rule_files():
+    """(entries, notes): the default four and the list's usable entries in order, each once, and a
+    sentence for each thing the list could not give."""
+    entries, notes = list(RULE_FILES_DEFAULT), []
+    name = os.path.basename(RULE_FILES_LIST)
+    try:
+        with open(RULE_FILES_LIST, encoding="utf-8") as stream:
+            lines = stream.read().split("\n")
+    except FileNotFoundError:
+        return entries, notes
+    except (OSError, UnicodeDecodeError) as error:
+        return entries, ["%s cannot be read (%s), so only the four files above are named"
+                         % (name, getattr(error, "strerror", None) or error)]
+    for number, line in enumerate(lines, 1):
+        entry = line.strip()
+        if not entry or entry.startswith("#"):
+            continue
+        parts = entry.rstrip("/").split("/")
+        if (entry.startswith(("/", "~")) or "\\" in entry or any(c.isspace() for c in entry)
+                or any(p in ("", ".", "..") for p in parts) or parts[0] == ".git"):
+            notes.append("line %d of %s (%s) is no vault-relative path and is left out" % (
+                number, name, entry))
+            continue
+        if entry not in entries:
+            entries.append(entry)
+    return entries, notes
 
 
 def rule_files_note(path):
-    """RULE_FILES_NOTE with the run-open's time, from the record at `path`; empty on a record with
-    no run-open or no time on it."""
+    """RULE_FILES_NOTE with the run-open's time, from the record at `path`, and the rule-file list;
+    empty on a record with no run-open or no time on it."""
     events = read_record(path)[0] if os.path.isfile(path) else []
     at = last_index(events, ("run-open",))
     ts = events[at].get("ts") if at >= 0 else None
-    return RULE_FILES_NOTE % shlex.quote(ts) if ts else ""
+    if not ts:
+        return ""
+    entries, notes = rule_files()
+    tail = " The rule-file list: %s." % "; ".join(notes) if notes else ""
+    return RULE_FILES_NOTE % (shlex.quote(ts), " ".join(shlex.quote(e) for e in entries), tail)
 
 
 def next_out(run):
@@ -8620,7 +8851,7 @@ def cmd_successor(a):
                                    "Nothing was written but this refusal's observation")
     ro = run_open(events)
     ho = handoff_of(events, a.handoff)
-    prompt = resume_instruction(a.run, ho)
+    prompt = resume_instruction(a.run, ho, getattr(a, "config_dir", None))
     # The head's model, before anything is written (K3dbf76d5): --model, else the newest head
     # start's structured model on the record; none at all refuses the call, since a hands-off
     # head never starts on the harness default.
@@ -9160,7 +9391,8 @@ def head_model_check(events, sid, budget=None, root=None):
     a dict whose `verdict` is verified, unverified or confirmed-swap, with its evidence, or None
     when the check does not apply (no session, or an attended one: supervised_start).
 
-    The served model is read from the head's own transcript: a primary record is a complete line
+    The served model is read from the head's own transcript, under `root` where a caller gives one
+    and else under the folder head_projects_root gives for the session: a primary record is a complete line
     whose JSON is `type` assistant, not a sidechain, with a string `message.model` not starting
     `<synthetic`. It is judged against its expectation epoch (model_epochs): an explicit id (a
     digit or a dot, lane.py's rule) is matched exactly; an alias the prices.json map resolves to
@@ -9210,6 +9442,13 @@ def head_model_check(events, sid, budget=None, root=None):
             expect.append((t, None, model, None))
         else:
             expect.append((t, model, None, "the alias %s is not in prices.json's map" % model))
+    if root is None:
+        # The head's transcript under the head's own login: the folder head_projects_root gives the
+        # meter (the record's head-successor first), never projects_root(), which knows no login
+        # folder and read a head under one as having no transcript (a run's item-0 boundary, 30 November 2026).
+        root, source = head_projects_root(events, sid)
+        if root is None:
+            return done("unverified", "the check cannot find the head's projects folder: %s" % source)
     tp = transcript_for(sid, root)
     out["transcript"] = tp
     try:
@@ -9345,24 +9584,35 @@ def model_verdict(a, path, mc, where, what):
     return EXIT_MODEL
 
 
-def model_check_summary(events):
-    """(line, field) for the close, or (None, None) when the record carries no head-model check
-    and no completion marked done-unverified (completion_mark; a completion before any check is
-    held too): the checks' counts by verdict, and the items no later verified check of their own
-    session covers, held for the owner (the provisional reading of 9 November 2026: the run
-    installs none of them and closes none as done without him). A check reads its session's whole
-    window, so a verified check covers every completion before it; an item completed after its
-    session's last check is held as unchecked."""
+def check_made(mc):
+    """Whether a check read the head's model at all: False for an unverified check that judged no
+    primary record (no transcript, an unreadable one, no price map, nothing in its window), which
+    is a check that could not be made, not a doubt about the model. A check that records no
+    `primary_n` counts as made, the reading before this field was read."""
+    return not (mc.get("verdict") == "unverified" and mc.get("primary_n", 1) == 0)
+
+
+# The reasons a completion's model check leaves it (model_check_summary, and watch.py's console,
+# which reads them from the close): a hold for the owner, or a check that is missing.
+HOLD_WHYS = ("swap", "unverified")
+MISSING_WHYS = ("no check after it", "check not made")
+
+
+def completion_states(events, final=()):
+    """[(index, item, session, why)] for every completion (an item-done's items, a boundary's
+    `from`) of a starter-started head session that no later verified check of the same session
+    covers: why `swap` (a later check confirmed one), `unverified` (a later check read the model
+    and doubted it), else the same two read from the session's checks before the completion (a
+    swap anywhere before it, which stays found; the latest made check before it doubting the
+    model), else `check not made` (every later check of the session read no model record) or
+    `no check after it`. `final` is the close's own checks, which stand after every event. A
+    check reads its session's whole window, so a verified check covers every completion before
+    it."""
     checks = [(i, e["model_check"]) for i, e in enumerate(events)
               if e.get("event") in ("gate", "phase-boundary", "stop-condition")
               and isinstance(e.get("model_check"), dict)]
-    if not checks and not any(e.get("completion") == "done-unverified" for e in events):
-        return None, None
-    counts = {"verified": 0, "unverified": 0, "confirmed-swap": 0}
-    for _, mc in checks:
-        if mc.get("verdict") in counts:
-            counts[mc["verdict"]] += 1
-    held, named = [], set()
+    checks += [(len(events), mc) for mc in final if isinstance(mc, dict)]
+    out, named = [], set()
     for j, e in enumerate(events):
         kind = e.get("event")
         if kind == "item-done":
@@ -9374,22 +9624,94 @@ def model_check_summary(events):
         sid = head_session(events[:j + 1])[0]
         if not sid or supervised_start(events[:j + 1], sid) < 0:
             continue
-        later = [mc.get("verdict") for i, mc in checks if i >= j and mc.get("session") == sid]
-        if "verified" in later:
+        later = [mc for i, mc in checks if i >= j and mc.get("session") == sid]
+        verdicts = [mc.get("verdict") for mc in later]
+        if "verified" in verdicts:
             continue
-        why = ("swap" if "confirmed-swap" in later else "unverified" if later
-               else "no check after it")
+        before = [mc for i, mc in checks if i < j and mc.get("session") == sid]
+        why = ("swap" if "confirmed-swap" in verdicts
+               else "unverified" if any(v == "unverified" and check_made(mc)
+                                        for v, mc in zip(verdicts, later))
+               # No later check settles it: the session's checks before the completion decide
+               # (a swap stays found, model_found; the latest made doubt holds), as watch.py's
+               # console reads them (reviewer R-FIX, M2).
+               else "swap" if any(mc.get("verdict") == "confirmed-swap" for mc in before)
+               else "unverified" if before and before[-1].get("verdict") == "unverified"
+               and check_made(before[-1])
+               else "check not made" if later else "no check after it")
         for name in names:
             if name not in named:
                 named.add(name)
-                held.append({"item": name, "why": why})
+                out.append((j, name, sid, why))
+    return out
+
+
+def close_model_checks(events, check=None):
+    """The close's last head-model checks (fault entry 2026-11-28 16:52 b): one for each head
+    session that holds a completion no later verified check of its own session covers, in the
+    order the record first names them, so that every completion has a check after it. Each is
+    head_model_check's dict, read under the head's own projects folder (head_projects_root); a
+    check that cannot be made (no transcript, an unreadable one, no readable login folder) is
+    its unverified verdict with the reason, and a check that raises is recorded the same way, so
+    the close always closes. Read-only: the caller records them on run-close."""
+    check = check or head_model_check
+    sessions = []
+    for _, _, sid, why in completion_states(events):
+        if why != "swap" and sid not in sessions:
+            sessions.append(sid)
+    out = []
+    for sid in sessions:
+        # The head's transcript under the head's own login (head_projects_root: the folder the
+        # meter reads; reviewer R-FIX, L1), never the default folder for a head on a second login.
+        root, source = head_projects_root(events, sid)
+        if root is None:
+            out.append({"session": sid, "mode": MODEL_CHECK_MODE, "verdict": "unverified",
+                        "reason": ("the close's check cannot find the head's projects folder: %s"
+                                   % source)[:NOTE_CUT], "primary_n": 0, "at": "close"})
+            continue
+        try:
+            mc = check(events, sid, root=root)
+        except Exception as exc:   # the close must still close: the reason is recorded instead
+            why = "the close's check raised %s: %s" % (type(exc).__name__, exc)
+            mc = {"session": sid, "mode": MODEL_CHECK_MODE, "verdict": "unverified",
+                  "reason": why[:NOTE_CUT], "primary_n": 0}
+        if isinstance(mc, dict):
+            mc["at"] = "close"
+            out.append(mc)
+    return out
+
+
+def model_check_summary(events, final=()):
+    """(line, field) for the close, or (None, None) when the record carries no head-model check
+    and no completion marked done-unverified (completion_mark; a completion before any check is
+    counted too): the checks' counts by verdict, the close's own `final` checks included; the
+    items held for the owner (the provisional reading of 9 November 2026: the run installs none
+    of them and closes none as done without him), which a later check of their session read and
+    did not verify (`held`, why swap or unverified); and the items whose check is missing
+    (`missing`, why `check not made` or `no check after it`), which wait on no decision of his
+    (fault entry 2026-11-28 16:52 b)."""
+    checks = [e["model_check"] for e in events
+              if e.get("event") in ("gate", "phase-boundary", "stop-condition")
+              and isinstance(e.get("model_check"), dict)]
+    checks += [mc for mc in final if isinstance(mc, dict)]
+    if not checks and not any(e.get("completion") == "done-unverified" for e in events):
+        return None, None
+    counts = {"verified": 0, "unverified": 0, "confirmed-swap": 0}
+    for mc in checks:
+        if mc.get("verdict") in counts:
+            counts[mc["verdict"]] += 1
+    states = completion_states(events, final)
+    held = [{"item": item, "why": why} for _, item, _, why in states if why in HOLD_WHYS]
+    missing = [{"item": item, "why": why} for _, item, _, why in states if why not in HOLD_WHYS]
     field = {"verified": counts["verified"], "unverified": counts["unverified"],
-             "confirmed": counts["confirmed-swap"], "mode": MODEL_CHECK_MODE, "held": held}
+             "confirmed": counts["confirmed-swap"], "mode": MODEL_CHECK_MODE, "held": held,
+             "missing": missing}
     line = "close: model checks: %d verified, %d unverified, %d confirmed swap(s)%s · held for " \
-           "the owner: %s" % (
+           "the owner: %s · model check missing: %s" % (
                counts["verified"], counts["unverified"], counts["confirmed-swap"],
                " (trial state: logged, none blocked)" if MODEL_CHECK_MODE != "enforce" else "",
-               ", ".join("%s (%s)" % (h["item"], h["why"]) for h in held) or "none")
+               ", ".join("%s (%s)" % (h["item"], h["why"]) for h in held) or "none",
+               ", ".join("%s (%s)" % (h["item"], h["why"]) for h in missing) or "none")
     return line, field
 
 
@@ -9400,9 +9722,12 @@ def completion_mark(events, mc=None):
     record decides. Verified: `completion` done. Anything else, an unverified check, a confirmed
     swap, or no check of the session yet (the cannot-decide case): `completion` done-unverified
     with its `completion_why`. The console and the close count a completion no later verified
-    check of its session covers as held for the owner, never as done (model_check_summary's
-    rule), and the close itself still runs. The run lead's provisional acceptance reading of 9
-    November 2026: execution carries on, and nothing is accepted as done without the owner."""
+    check of its session covers never as done: held for the owner where a later check read the
+    model and doubted it or found a swap, its model check missing where none could be made or
+    none followed (model_check_summary's rule; the close runs one last check of such a session
+    first, close_model_checks), and the close itself still runs. The run lead's provisional
+    acceptance reading of 9 November 2026: execution carries on, and nothing is accepted as done
+    without the owner."""
     if mc is not None:
         sid, verdict = mc.get("session"), mc.get("verdict")
     else:
@@ -9520,7 +9845,7 @@ def start_head(a, path, budget, out, t0, watch=None):
         return None
     ho = handoff_of(read_record(path)[0], a.handoff)
     guard_pack(a, path, ho)          # a pack older than the last boundary is re-derived first
-    prompt = resume_instruction(a.run, ho)
+    prompt = resume_instruction(a.run, ho, getattr(a, "config_dir", None))
     sid = str(uuid.uuid4())
     effort, esrc = launch_effort(a, path)
     cmd = head_command(a.harness_bin, sid, budget, model, effort)
@@ -9538,7 +9863,8 @@ def start_head(a, path, budget, out, t0, watch=None):
             return None
     feed(proc, prompt)
     append_record(path, event(a.run, "head-successor", session_id=sid, pid=proc.pid,
-                              config_dir=a.config_dir, budget=budget,
+                              config_dir=a.config_dir,
+                              projects_root=head_start_projects_root(a.config_dir), budget=budget,
                               started_after_s=round(time.time() - t0), out=out,
                               **head_model_fields(a, model, msrc, effort, esrc)))
     events, _ = read_record(path)
@@ -10319,7 +10645,9 @@ RESUME_NOTE = (
     "note: it follows the GPT weekly rule. For a network close, check "
     "the saved work, then use lane.py advise: resume is the default; "
     "a fresh start is the head's judgement. Stop after two consecutive resumes with no new "
-    "work while the provider answers; unreadable progress neither advances nor resets that count.\n")
+    "work while the provider answers; unreadable progress neither advances nor resets that count.\n"
+    "The hands-off rules stay where your start read them, the delegate skill's "
+    ".claude/skills/delegate/reference/handsoff.md: reread only the part the next step needs.\n")
 
 
 def resume_head(a, path, sid, budget, bsrc, out, m, cls, waited, source, stopped_at,
@@ -10950,8 +11278,10 @@ def lane_last_call(events, lane, opened, closed):
             module, _, _ = lane_module()
             home = (opened or {}).get("cwd")
             if module is not None and sid and isinstance(home, str):
-                root = (opened or {}).get("projects_root") or projects_root()
-                path = module.find_transcript(root, home, sid)
+                # The helper's own projects folder (lane_root_for: the recorded projects_root,
+                # else its login; a lane-resumed records neither and reads its lane-open's).
+                root = lane_root_for(events, lane, sid)[0]
+                path = module.find_transcript(root, home, sid) if root else None
         if isinstance(path, str) and os.path.isfile(path):
             stamps = head_calls(path)
             if stamps:
@@ -12756,9 +13086,21 @@ def cmd_close(a):
         ev["parity"] = a.parity
     if per_item:
         ev["head_context_per_item"] = per_item
+    # The close's last head-model checks (fault entry 2026-11-28 16:52 b), before the summary and
+    # before run-close is recorded: each head session holding a completion that no verified check
+    # of its own covers is checked once more, so every completion has a check after it. They ride
+    # on run-close as `close_model_checks`; one that cannot be made is recorded unverified with its
+    # reason, and the close goes on.
+    final = close_model_checks(events)
+    if final:
+        ev["close_model_checks"] = final
+    for mc in final:
+        say("close: model-check of session %s: %s%s" % (
+            mc.get("session"), mc.get("verdict"),
+            " (%s)" % mc["reason"] if mc.get("reason") else ""))
     # The head-model checks' summary (DW-20261021-1): how "marked unverified" reaches the
-    # morning report, with the items held for the owner.
-    model_line, model_field = model_check_summary(events)
+    # morning report, with the items held for the owner and those whose check is missing.
+    model_line, model_field = model_check_summary(events, final)
     if model_field is not None:
         ev["model_checks"] = model_field
     unresolved = items_unresolved(events)
@@ -13759,6 +14101,69 @@ COMPACT_SUMMARY_RE = re.compile(r"^\s*This session is being continued from a pre
 # The extraction's stand-in for a human turn whose record holds no text block (an image alone):
 # never the owner's words, so the decisions file writes a note under that turn's heading instead.
 NO_TEXT_TURN = "(this record carries no text content)"
+# The keeper's own messages (fault entry [2026-11-24 22:29]): session-keeper.py sends a wake, a
+# notice or a warmth message into a session as a user record, or mid-turn as a queued_command
+# attachment, opening with its mark and saying of itself, right after the bracket, "Not the
+# owner's words." Never a human turn: `excluded.keeper`, listed whole above the turns. The
+# opening is the property, as in the keeper's own typed-turn reader (owner_typed); his turn
+# quoting the mark inside his words opens otherwise and stays his. A record's turnOrigin is no
+# property: his own turns sent the same way carry the same value (census of 30 November 2026).
+# RESIDUE, stated: a message of his that opens with a whole keeper message pasted, its bracket and
+# its disclaimer, is read as the keeper's (listed whole, so seen, but never his turn).
+KEEPER_MARK = "[aiMyth keeper"
+KEEPER_RE = re.compile(r"^\s*\[aiMyth keeper\b[^\]\n]*\]\s*Not the owner's words\.")
+# A slash command he ran (fault entry [2026-11-11 21:23]): a user record of the harness's own
+# tags, `<command-name>`, `<command-message>` and `<command-args>`, and its output in
+# `<local-command-stdout>` (or stderr) tags: a user record in the shape of 11 November 2026, a
+# `system` record of subtype `local_command` today (census of 30 November 2026: each output the
+# record after its command). A command with no arguments, and one of the harness's own commands
+# (HARNESS_COMMANDS) with or without arguments, is his act, not his words: `excluded.command`
+# (finding A-2 of the review of 2026-11-30). Any other command with arguments, a skill or a
+# command of his own, stays his human turn, its words as before and marked as his command, since
+# its arguments are words he typed and one may be his yes. An output is the harness's:
+# `excluded.command_output`. Each command is listed above the turns with its output.
+# The harness's own command names, a closed list: every row of the "All commands" table in Claude
+# Code's commands reference (https://code.claude.com/docs/en/commands, as captured on
+# 2026-11-10) not marked there as a bundled skill, with each alias its row names. The row for
+# `/design consent` and `/design revoke` is left out, its name being a bundled skill's too. Left
+# out as well, by the lead's choice of 2026-11-30 (CLAUDE.md section 1, "Recording the owner"):
+# the built-ins whose arguments are free text, his words to the harness, so typed with
+# arguments each stays his turn, marked as his command, and typed bare it is no turn. Each, with
+# the kind of free text the table gives it: `/autofix-pr [prompt]`, `/background [prompt]` and
+# its alias `/bg`, `/btw [question]`, `/compact [instructions]`, `/deep-research <question>`,
+# `/fork [prompt]`, `/plan [description]`, `/schedule [description]` and its alias `/routines`,
+# `/subtask <task>`, `/ultraplan <prompt>`; and, by the same rule (pass 4 of the build),
+# `/goal [condition]`, `/bug [report]` and its alias `/share`, `/feedback [report]`, and
+# `/statusline`, whose row says to describe what you want; and `/plugin-authoring`, whose row
+# says it is a skill from a built-in plugin though the table gives it no Skill mark (finding A-6
+# of the review's second look, 2026-11-30). Settings-style commands (`/model
+# opus`, `/effort high`) stay, and so do commands whose argument names a thing rather than says
+# something: a label (`/branch`, `/clear`, `/rename [name]`), a path or file (`/add-dir`, `/cd`,
+# `/export`), a session (`/resume`) or a pull request (`/pr-comments`, `/review`,
+# `/ultrareview`). To update it, read the same table in a newer capture of that page; a name missing
+# here is read as a command of his own, so his words in its arguments are kept, marked.
+HARNESS_COMMANDS = frozenset((
+    "/add-dir", "/advisor", "/agents", "/allowed-tools", "/android", "/app", "/artifacts",
+    "/auto-mode-setup", "/autocompact", "/branch", "/cd", "/checkpoint", "/chrome", "/clear",
+    "/color", "/config", "/context", "/continue", "/copy", "/cost", "/design-login", "/desktop",
+    "/diff", "/effort", "/exit", "/export", "/fast", "/focus", "/heapdump", "/help", "/hooks",
+    "/ide", "/import", "/init", "/insights", "/install-github-app", "/install-slack-app", "/ios",
+    "/keybindings", "/list-agents", "/login", "/logout", "/mcp", "/memory", "/mobile", "/model",
+    "/new", "/output-style", "/passes", "/permissions", "/plugin", "/powerup", "/pr-comments",
+    "/privacy-settings", "/quit", "/radio", "/rate-limit-options", "/rc", "/recap",
+    "/release-notes", "/reload-plugins", "/reload-skills", "/remote-control", "/remote-env",
+    "/rename", "/reset", "/restart", "/resume", "/review", "/rewind", "/sandbox", "/scroll-speed",
+    "/security-review", "/settings", "/setup-bedrock", "/setup-vertex", "/skill-doctor", "/skills",
+    "/stats", "/status", "/stickers", "/stop", "/tasks", "/team-onboarding", "/teleport",
+    "/terminal-setup", "/theme", "/tui", "/ultrareview", "/undo", "/update", "/upgrade", "/usage",
+    "/usage-credits", "/vim", "/voice", "/web-setup", "/workflows"))
+COMMAND_SPAN_RE = re.compile(r"<(command-name|command-message|command-args)>(.*?)</\1>", re.S)
+COMMAND_OPEN_RE = re.compile(r"^\s*<command-(?:name|message)>")
+OUTPUT_SPAN_RE = re.compile(r"<(local-command-stdout|local-command-stderr)>(.*?)</\1>", re.S)
+OUTPUT_OPEN_RE = re.compile(r"^\s*<local-command-std(?:out|err)>")
+# A closed span of any tag: what is left beside a keeper message is a harness note, never his
+# words, only when nothing is left once every such span is cut.
+TAG_SPAN_RE = re.compile(r"<([A-Za-z][\w-]*)\b[^>]*>.*?</\1>", re.S)
 
 
 # An assistant record's tool calls carried into the extraction (register entry 2026-09-07): the
@@ -13863,6 +14268,49 @@ def owner_text(text, extra):
         return "interrupt", "", False
     left = INTERRUPT_ANY_RE.sub("", left).strip()
     return "owner", left, left != text.strip()
+
+
+def slash_command(text):
+    """(name, arguments) for a text made of one slash command's tags and nothing else beside
+    white space (COMMAND_SPAN_RE, opening with its name or message tag), else None."""
+    if not COMMAND_OPEN_RE.match(text) or COMMAND_SPAN_RE.sub("", text).strip():
+        return None
+    spans = COMMAND_SPAN_RE.findall(text)
+    names = [body.strip() for tag, body in spans if tag == "command-name"]
+    if len(names) != 1:
+        return None
+    return names[0], " ".join(body.strip() for tag, body in spans
+                              if tag == "command-args" and body.strip())
+
+
+def command_output(text):
+    """The text a record made of local-command output tags and nothing else carries ("" for an
+    empty output), else None."""
+    if not OUTPUT_OPEN_RE.match(text) or OUTPUT_SPAN_RE.sub("", text).strip():
+        return None
+    return "\n".join(body.strip() for _, body in OUTPUT_SPAN_RE.findall(text)).strip()
+
+
+def keeper_split(lane, blocks, kept, extra):
+    """(keeper texts, the owner's words left or None, the blocks left) for a record owner_text
+    read as the owner's, `kept` its words. Each text block that, its system reminders and closed
+    notification spans cut, opens as a keeper message (KEEPER_RE) is the keeper's; so is the whole
+    kept text where it opens as one. ([], None, blocks) where neither holds. The words left are
+    the other blocks' text as owner_text reads it, or None where nothing of the owner's is left: no
+    text beside the keeper's but closed tag spans (a harness note) and no block of another kind."""
+    texts = [b for b in blocks if b.get("type") == "text"]
+    keepers = [b for b in texts if KEEPER_RE.match(
+        NOTIFICATION_SPAN_RE.sub("", REMINDER_RE.sub("", lane.block_text(b))))]
+    if not keepers:
+        return ([kept], None, []) if KEEPER_RE.match(kept) else ([], None, blocks)
+    rest = [b for b in blocks if all(b is not k for k in keepers)]
+    words = turn_text(lane, rest)
+    verdict, left, _ = owner_text(words, extra) if words else ("empty", "", False)
+    others = [b for b in rest if b.get("type") not in ("text", "tool_result")]
+    found = [lane.block_text(b).strip() for b in keepers]
+    if (verdict != "owner" or not TAG_SPAN_RE.sub("", left).strip()) and not others:
+        return found, None, rest
+    return found, (left if verdict == "owner" else ""), rest
 
 
 def owner_cuts(text):
@@ -14013,20 +14461,99 @@ def extract_turns(lane, path, extra, withheld=None):
     extraction did to a human turn's record on the way to its words (block_changes, owner_cuts, a
     tool result left out, a replay cut to its tail) is kept, in memory alone and by the turn's
     place among the turns, in `counts["altered"]`, which the decisions file reads (decisions_append)
-    and no count or written extraction does."""
+    and no count or written extraction does.
+    Since 2026-11-30 (fault entries [2026-11-24 22:29] and [2026-11-11 21:23]), a record owner_text
+    reads as the owner's is classed once more (classed): a keeper message (KEEPER_RE) is
+    `excluded.keeper`, and one beside his words in the same record is cut from them
+    (notes.keeper_cut); a slash command with no arguments, and one of the harness's own
+    (HARNESS_COMMANDS) with or without them, is `excluded.command`, his act and not his words,
+    while any other command with arguments stays his turn; a command's output, in a user record or
+    a `system` record of subtype
+    `local_command`, is `excluded.command_output`; each is listed whole above the turns
+    (`counts["listed"]`), an output under the command before it where no turn came between. A
+    human turn whose words still open with a tag or with the keeper's mark is one the reading
+    cannot place: kept, counted under `notes.unplaced` and named by its place
+    (`counts["unplaced"]`). What the reading before this one read as a human turn and this one
+    does not is kept in memory, for a decisions file that reading wrote (`counts["legacy"]`)."""
     controls = control_patterns(withheld) if withheld is not None else None
     turns = []
     counts = {"records": 0, "human_turns": 0, "assistant_turns": 0, "tool_call_turns": 0,
               "excluded": {"tool_result": 0, "meta": 0, "notification": 0, "interrupt": 0,
                            "replay": 0, "synthetic": 0, "unparseable": 0, "other": 0,
-                           "compaction": 0, "cross_session": 0},
+                           "compaction": 0, "cross_session": 0, "keeper": 0, "command": 0,
+                           "command_output": 0},
               "other_types": {},
               "notes": {"replay_trimmed": 0, "injections_cut": 0, "tool_result_with_text": 0,
-                        "queued_commands": 0, "controls_redacted": 0, "relays_listed": 0}}
+                        "queued_commands": 0, "controls_redacted": 0, "relays_listed": 0,
+                        "keeper_cut": 0, "unplaced": 0}}
     out = counts["excluded"]
     notes = counts["notes"]
     relays = []   # (stamp, sender, whole text, his turn's number or None, turns before it)
     altered = {}  # a human turn's place among the turns: what the extraction did to its record
+    listed = []    # keeper messages, slash commands and their outputs, in file order
+    unplaced = []  # (a human turn's place among the turns, why its record cannot be placed)
+    reclassed = []  # (turns before it, UTC time, words) for each record the reading before this
+    renamed = {}    # one took for a human turn and this one does not; and a turn's words then
+
+    def not_his(stamp, kept):
+        reclassed.append((len(turns), utc_stamp(stamp), kept))
+
+    def output_seen(stamp, output):
+        """A command's output goes under the command listed last when no turn came between."""
+        last = listed[-1] if listed else None
+        if last is not None and last["kind"] == "command" and last["open"] == len(turns):
+            last["outputs"].append(output)
+        else:
+            listed.append({"kind": "output", "stamp": stamp, "outputs": [output],
+                           "before": len(turns)})
+
+    def classed(stamp, blocks, kept):
+        """For a record owner_text read as the owner's (`kept` its words), before its turn is
+        appended: None where it is his turn as it stands; ("taken",) for a keeper message, a
+        slash command that is his act (no arguments, or one of HARNESS_COMMANDS) or a command's
+        output, each counted and listed; ("cut",
+        words, blocks left) for his words left once a keeper message beside them is cut out."""
+        keepers, left, rest = keeper_split(lane, blocks, kept, extra)
+        if keepers:
+            entry = {"kind": "keeper", "stamp": stamp, "texts": keepers, "before": len(turns)}
+            listed.append(entry)
+            if left is None:
+                out["keeper"] += 1
+                not_his(stamp, kept)
+                return ("taken",)
+            notes["keeper_cut"] += 1
+            entry["beside"] = len(turns) + 1
+            renamed[len(turns) + 1] = kept
+            return ("cut", left, rest)
+        command = slash_command(kept)
+        if command is not None:
+            entry = {"kind": "command", "stamp": stamp, "name": command[0], "args": command[1],
+                     "outputs": [], "before": len(turns), "open": len(turns)}
+            listed.append(entry)
+            if command[1] and command[0] not in HARNESS_COMMANDS:
+                entry["his"] = entry["open"] = len(turns) + 1
+                return None
+            out["command"] += 1
+            not_his(stamp, kept)
+            return ("taken",)
+        output = command_output(kept)
+        if output is not None:
+            out["command_output"] += 1
+            output_seen(stamp, output)
+            not_his(stamp, kept)
+            return ("taken",)
+        return None
+
+    def placed(words):
+        """Name, against the human turn appended last, words the reading cannot place."""
+        if words.lstrip().startswith(KEEPER_MARK):
+            why = "mark"
+        elif HARNESS_SHAPE_RE.match(words) and slash_command(words) is None:
+            why = "tag"
+        else:
+            return
+        notes["unplaced"] += 1
+        unplaced.append((len(turns), why))
 
     def changed(kinds):
         """Keep, against the human turn appended last, what was done to its record's text."""
@@ -14069,15 +14596,21 @@ def extract_turns(lane, path, extra, withheld=None):
                 if record.get("toolUseResult") is not None or \
                         any(b.get("type") == "tool_result" for b in blocks):
                     verdict, kept, cut = owner_text(text, extra) if text else ("empty", "", False)
-                    relay_seen(text, stamp, verdict)
+                    how = classed(stamp, blocks, kept) if verdict == "owner" else None
+                    relay_seen(text, stamp, "set aside" if how == ("taken",) else verdict)
                     if verdict != "owner":
                         out["tool_result"] += 1
                         continue
+                    if how == ("taken",):
+                        continue
                     notes["tool_result_with_text"] += 1
                     counts["human_turns"] += 1
-                    turns.append(("human", stamp, kept))
-                    changed(["tool_result"] + block_changes(lane, blocks)
+                    words = how[1] if how else kept
+                    turns.append(("human", stamp, words or NO_TEXT_TURN))
+                    changed(["tool_result"] + (["keeper"] if how else [])
+                            + block_changes(lane, how[2] if how else blocks)
                             + (owner_cuts(text) if cut else []))
+                    placed(words)
                     continue
                 if record.get("isCompactSummary") is True or COMPACT_SUMMARY_RE.match(text):
                     out["compaction"] += 1    # the harness's own summary, never the owner's words
@@ -14091,20 +14624,27 @@ def extract_turns(lane, path, extra, withheld=None):
                     continue
                 if replayed:
                     notes["replay_trimmed"] += 1
-                cuts = []
+                cuts, how = [], None
                 if text:
                     verdict, kept, cut = owner_text(text, extra)
-                    relay_seen(text, stamp, verdict)
+                    if verdict == "owner":
+                        how = classed(stamp, [{"type": "text", "text": kept}] if replayed
+                                      else blocks, kept)
+                    relay_seen(text, stamp, "set aside" if how == ("taken",) else verdict)
                     if verdict != "owner":
                         out[verdict] += 1     # notification or interrupt
+                        continue
+                    if how == ("taken",):
                         continue
                     if cut:
                         notes["injections_cut"] += 1
                         cuts = owner_cuts(text)
-                    text = kept
+                    text = how[1] if how else kept
                 counts["human_turns"] += 1
                 turns.append(("human", stamp, text or NO_TEXT_TURN))
-                changed((["replay"] if replayed else []) + block_changes(lane, blocks) + cuts)
+                changed((["replay"] if replayed else []) + (["keeper"] if how else [])
+                        + block_changes(lane, how[2] if how else blocks) + cuts)
+                placed(text or "")
             elif kind == "assistant":
                 if str(message.get("model") or "").startswith(SYNTHETIC_MODEL):
                     out["synthetic"] += 1   # the harness's stop record, never the head's prose
@@ -14131,29 +14671,54 @@ def extract_turns(lane, path, extra, withheld=None):
                 # is: a task notification or a relay from another session is not the owner's.
                 prompt = record["attachment"].get("prompt")
                 text = queued_text(lane, prompt).strip()
+                pblocks = [prompt] if isinstance(prompt, dict) else blocks_of({"content": prompt})
                 verdict, kept, cut = owner_text(text, extra) if text else ("other", "", False)
-                relay_seen(text, stamp, verdict)
+                how = classed(stamp, pblocks, kept) if verdict == "owner" else None
+                relay_seen(text, stamp, "set aside" if how == ("taken",) else verdict)
                 if verdict == "other":
                     other("attachment: queued_command with no text")
                     continue
                 if verdict != "owner":
                     out[verdict] += 1     # notification, cross_session or interrupt
                     continue
+                if how == ("taken",):
+                    continue
                 notes["queued_commands"] += 1
                 if cut:
                     notes["injections_cut"] += 1
                 counts["human_turns"] += 1
-                turns.append(("human", stamp, kept))
-                changed(block_changes(lane, [prompt] if isinstance(prompt, dict)
-                                      else blocks_of({"content": prompt}))
+                words = how[1] if how else kept
+                turns.append(("human", stamp, words or NO_TEXT_TURN))
+                changed((["keeper"] if how else [])
+                        + block_changes(lane, how[2] if how else pblocks)
                         + (owner_cuts(text) if cut else []))
+                placed(words)
             elif kind == "attachment":
                 att = record.get("attachment")
                 other("attachment: %s" % (att.get("type") or "untyped" if isinstance(att, dict)
                                           else "no attachment object"))
+            elif kind == "system" and record.get("subtype") == "local_command" \
+                    and command_output(str(record.get("content") or "")) is not None:
+                out["command_output"] += 1    # today's shape of a command's output
+                output_seen(stamp, command_output(str(record.get("content") or "")))
             else:
                 other(str(kind) if isinstance(kind, str) and kind else "(no type)")
     counts["extracted"] = counts["human_turns"] + counts["assistant_turns"]
+    if controls is not None:
+        # A listed text passes the same redaction as a turn's (redact_text), as a relay's does.
+        for entry in listed:
+            for key in ("texts", "outputs"):
+                if key in entry:
+                    texts = [redact_text(text, controls) for text in entry[key]]
+                    notes["controls_redacted"] += sum(n for _, n in texts)
+                    entry[key] = [text for text, _ in texts]
+            for key in ("name", "args"):
+                if key in entry:
+                    entry[key], n = redact_text(entry[key], controls)
+                    notes["controls_redacted"] += n
+    counts["listed"] = listed
+    counts["unplaced"] = unplaced
+    counts["legacy"] = (reclassed, renamed)
     if withheld is not None:
         turns, spanned = redact_turns(turns, withheld)
         notes["controls_redacted"] += spanned
@@ -14209,6 +14774,7 @@ def extraction_text(sid, path, turns, counts):
         "acted on, each line cut at %d characters. The calls are carried, never their results, "
         "so the tool-result exclusion above stands. A record carrying both prose and tool calls "
         "keeps its prose turn and its lines go under it." % TOOL_CALL_CHARS,
+        not_his_line(counts),
         "Read %d of %d records as turns (%d human, %d assistant), and %d record(s) of tool "
         "calls alone. Records = %d extracted + %d tool-call + %d excluded = %d, against %d "
         "records read: %s." % (
@@ -14220,6 +14786,10 @@ def extraction_text(sid, path, turns, counts):
     ]
     if counts.get("relays"):
         head[-1:] = relay_lines(counts["relays"])
+    if counts.get("listed"):
+        # After a relay listing its blank last line is kept, so the relay's quotation ends there
+        # (finding A-3 of the review of 2026-11-30); with none, the header's own last line goes.
+        head[-1:] = ([""] if counts.get("relays") else []) + listed_lines(counts["listed"])
     body = []
     for n, (role, stamp, text) in enumerate(turns, 1):
         body += ["## turn %d · %s · %s" % (n, role, stamp), "", text, ""]
@@ -14251,6 +14821,79 @@ def relay_lines(relays):
                       % his, ""]
         lines += [("> " + line) if line else ">" for line in text.splitlines()]
         lines.append("")
+    return lines
+
+
+# Why the reading keeps a human turn whose record it cannot place (counts["unplaced"]).
+UNPLACED_WHY = {"tag": "its words open with a tag the extraction does not know",
+                "mark": "its words open with the keeper's mark but do not say they are not the "
+                        "owner's"}
+
+
+def not_his_line(counts):
+    """The header's line on the records this reading sets apart from the owner's turns, and on
+    the human turns it keeps though it cannot place their record, each named by its place."""
+    out, notes = counts["excluded"], counts["notes"]
+    named = "; ".join("turn %d: %s" % (n, UNPLACED_WHY[why])
+                      for n, why in counts.get("unplaced") or ())
+    return ("Not the owner's words: %d keeper message(s), opening with the keeper's mark and "
+            "saying they are not the owner's words (excluded.keeper), %d slash command(s) that are "
+            "his acts and not his words, one with no arguments or one of the harness's own with "
+            "or without them (excluded.command), and %d command output(s), the harness's "
+            "(excluded.command_output), each listed whole above the turns; %d keeper message(s) "
+            "cut from beside the owner's words in the same record (notes.keeper_cut). Any other "
+            "slash command with arguments stays a human turn, marked, the arguments being words "
+            "he typed. Unplaced: %d human turn(s) kept whose record this reading "
+            "cannot place (notes.unplaced)%s." % (
+                out["keeper"], out["command"], out["command_output"], notes["keeper_cut"],
+                notes["unplaced"], (": " + named) if named else ""))
+
+
+def listed_lines(listed):
+    """The listing of keeper messages, slash commands and command outputs, which closes the
+    header as the relay listing does (relay_lines): above the first turn heading, each heading on
+    one line and every line of a listed text quoted (`> `), split at every line break
+    str.splitlines() knows, so no listed text can open a turn heading of its own."""
+    def one(text):
+        return " ".join(str(text).split())
+    lines = ["Listed: %d record(s) that are keeper messages, slash commands or command outputs, "
+             "each whole under `Keeper messages and commands` below, apart from the owner's turns, "
+             "with its place among them. The listing reads no record as his and changes no count "
+             "above." % len(listed),
+             "",
+             "## Keeper messages and commands (listed whole, apart from the owner's turns)",
+             ""]
+    for n, entry in enumerate(listed, 1):
+        place = "before turn 1" if entry["before"] == 0 else "after turn %d" % entry["before"]
+        if entry["kind"] == "keeper":
+            lines += ["### keeper message %d · %s · %s" % (n, one(entry["stamp"]), place), ""]
+            if "beside" in entry:
+                lines += ["Cut from beside the owner's words in the same record, which are turn "
+                          "%d." % entry["beside"], ""]
+            quoted = entry["texts"]
+        elif entry["kind"] == "command":
+            call = one(entry["name"] + (" " + entry["args"] if entry["args"] else ""))
+            if "his" in entry:
+                said = "His command with its arguments, also his turn %d." % entry["his"]
+            elif entry["args"]:
+                said = ("One of the harness's own commands, run with its arguments: his act, not "
+                        "a turn of his words. Its arguments, as typed:")
+            else:
+                said = "His command, not his words."
+            lines += ["### command %d · %s · %s · %s" % (n, call, one(entry["stamp"]), place), "",
+                      said, ""]
+            if entry["args"] and "his" not in entry:
+                lines += [("> " + line) if line else ">" for line in entry["args"].splitlines()]
+                lines.append("")
+            lines += ["Its output:" if entry["outputs"] else "No output followed it.", ""]
+            quoted = entry["outputs"]
+        else:
+            lines += ["### command output %d · %s · %s" % (n, one(entry["stamp"]), place), "",
+                      "No command came just before it.", ""]
+            quoted = entry["outputs"]
+        for text in quoted:
+            lines += [("> " + line) if line else ">" for line in text.splitlines()] or [">"]
+            lines.append("")
     return lines
 
 
@@ -14318,11 +14961,13 @@ def write_extraction(lane, sid, path, out_dir, extra, withheld=None):
 
 
 def excluded_text(out):
-    return ("excluded tool_result %d, meta %d, notification %d, interrupt %d, replay %d, "
-            "synthetic %d, unparseable %d, other %d, compaction %d, cross_session %d" % (
-                out["tool_result"], out["meta"], out["notification"], out["interrupt"],
-                out["replay"], out["synthetic"], out["unparseable"], out["other"],
-                out["compaction"], out["cross_session"]))
+    return ("excluded tool_result %d, meta %d, notification %d, keeper %d, command %d, "
+            "command_output %d, interrupt %d, replay %d, synthetic %d, unparseable %d, other %d, "
+            "compaction %d, cross_session %d" % (
+                out["tool_result"], out["meta"], out["notification"], out["keeper"],
+                out["command"], out["command_output"], out["interrupt"], out["replay"],
+                out["synthetic"], out["unparseable"], out["other"], out["compaction"],
+                out["cross_session"]))
 
 
 # ----------------------------------------------- the owner's turns into a decisions file -----
@@ -14364,6 +15009,11 @@ UNREAD_REASONS = (
     ("replay", "its record is a resumed session's replay, cut to the text after its last turn "
                "marker"),
     ("start", "its words are the start message handsoff.py gives a head it starts"),
+    # Since 2026-11-30 (fault entries [2026-11-24 22:29] and [2026-11-11 21:23]):
+    ("keeper", "a keeper message, not the owner's words, was cut from its record beside these "
+               "words"),
+    ("mark", "its words open with the keeper's mark but do not say they are not the owner's"),
+    ("command", "its words are a slash command he ran, with its arguments"),
 )
 # What the extraction did to a written turn's record on the way to its words (counts["altered"]),
 # named in the run's output line, in this order (finding L4 of the review of 2026-11-14); a tool
@@ -14423,10 +15073,14 @@ def unread_reasons(number, words, after_relay, kinds):
     found = set(kinds)
     if number in after_relay:
         found.add("relay")
-    if HARNESS_SHAPE_RE.match(words):
+    if slash_command(words) is not None:
+        found.add("command")       # named as what it is, not as a tag
+    elif HARNESS_SHAPE_RE.match(words):
         found.add("tag")
     if START_MESSAGE_RE.match(words):
         found.add("start")
+    if words.lstrip().startswith(KEEPER_MARK):
+        found.add("mark")
     return [key for key, _ in UNREAD_REASONS if key in found]
 
 
@@ -14468,6 +15122,26 @@ def his_turns(turns, counts):
     altered = dict((place[index], kinds) for index, kinds in (counts.get("altered") or {}).items()
                    if index in place)
     return his, after_relay, altered
+
+
+def legacy_reading(turns, counts):
+    """What the reading before 2026-11-30 took for the owner's turns, for a decisions file it
+    wrote (counts["legacy"]): ({his turn's number: the number that reading gave it}, {(UTC time,
+    words): his turns before it} for each record that reading numbered as his and this one does
+    not, a keeper message or a slash command, {(UTC time, its words then): his turn's number} for
+    a turn whose words that reading kept with a keeper message in them)."""
+    reclassed, renamed = counts.get("legacy") or ((), {})
+    old, number, before_count, k = {}, {}, [0], 0
+    for index, (role, _, _) in enumerate(turns, 1):
+        if role == "human":
+            k += 1
+            number[index] = k
+            old[k] = k + sum(1 for before, _, _ in reclassed if before < index)
+        before_count.append(k)
+    gone = dict(((when, words), before_count[before]) for before, when, words in reclassed)
+    aliases = dict(((utc_stamp(turns[index - 1][1]), words), number[index])
+                   for index, words in renamed.items() if index in number)
+    return old, gone, aliases
 
 
 def turn_list(numbers):
@@ -14612,13 +15286,19 @@ def decisions_append(lane, sid, path, extra, named):
     for an edit. A turn the file lacks from before its last turn is appended after it, and named.
     A turn the extraction cannot show is the owner's is written with the note saying so
     (unread_reasons), what the extraction did to a written turn's record is named in the output
-    line (TURN_CHANGES), and a file appended to whose mode is not 600 is set to 600, and named."""
+    line (TURN_CHANGES), and a file appended to whose mode is not 600 is set to 600, and named.
+    A keeper message, a slash command with no arguments and one of the harness's own commands are
+    never written as a turn (since 2026-11-30); a file the reading before that date wrote, holding
+    one as a turn, is no stray: its turns are left as they stand and named, the file keeps its own
+    numbers, and his turns after its last turn are numbered on from it one by one, no keeper
+    message or command taking a number (legacy_reading)."""
     try:
         turns, counts = extract_turns(lane, path, extra)
     except OSError as exc:
         die("cannot read the transcript %s: %s; the decisions file %s was not touched"
             % (path, exc, named))
     his, after_relay, altered = his_turns(turns, counts)
+    old, gone, aliases = legacy_reading(turns, counts)
     target = os.path.realpath(os.path.expanduser(named))
     if os.path.lexists(target) and not os.path.isfile(target):
         die("the decisions file %s is not a regular file; nothing written" % target)
@@ -14636,7 +15316,11 @@ def decisions_append(lane, sid, path, extra, named):
                 "with this program's header line (`%s`), so it is not taken for a decisions file; "
                 "nothing written" % (target, DECISIONS_HEADER % "<id>"))
         place = dict(((stamp, words), n) for n, stamp, words in his)
-        if any((turn[1], turn[2]) not in place for turn in held):
+        place.update((key, n) for key, n in aliases.items() if key not in place)
+
+        def known(turn):
+            return (turn[1], turn[2]) in place or (turn[1], turn[2]) in gone
+        if any(not known(turn) for turn in held):
             # A run that read the transcript before another run took the lock and appended a newer
             # turn reads it again, now under the lock, before it judges the file (finding M1 of
             # the review of 2026-11-14).
@@ -14646,14 +15330,16 @@ def decisions_append(lane, sid, path, extra, named):
                 die("cannot read the transcript %s again under the decisions file's lock: %s; the "
                     "decisions file %s was not touched" % (path, exc, target))
             his, after_relay, altered = his_turns(turns, counts)
+            old, gone, aliases = legacy_reading(turns, counts)
             place = dict(((stamp, words), n) for n, stamp, words in his)
+            place.update((key, n) for key, n in aliases.items() if key not in place)
             reread = True
-        if held and (held[-1][1], held[-1][2]) not in place:
+        if held and not known(held[-1]):
             die("the decisions file %s is left as it stands: its last turn (Turn %d · %s) is not "
                 "in session %s's transcript %s by its clock time and words, so the file is "
                 "another session's or was changed after it was written"
                 % (target, held[-1][0], held[-1][1], sid, path))
-        stray = [turn for turn in held if (turn[1], turn[2]) not in place]
+        stray = [turn for turn in held if not known(turn)]
         if stray:
             die("the decisions file %s is left as it stands: turns before its last are not in "
                 "session %s's transcript %s by clock time and words (%d: Turn %s; the first, Turn "
@@ -14661,8 +15347,30 @@ def decisions_append(lane, sid, path, extra, named):
                 % (target, sid, path, len(stray), turn_list(sorted(set(t[0] for t in stray))),
                    stray[0][0], stray[0][1]))
         have = set((stamp, words) for _, stamp, words in held)
+        have.update((his[n - 1][1], his[n - 1][2]) for key, n in aliases.items() if key in have)
         new = [turn for turn in his if (turn[1], turn[2]) not in have]
-        last = place[(held[-1][1], held[-1][2])] if held else 0
+        # `last`: his turns numbered below it come before the file's last turn; `after`: his first
+        # turn after that last turn.
+        if not held:
+            last, after = 0, 1
+        elif (held[-1][1], held[-1][2]) in place:
+            last = place[(held[-1][1], held[-1][2])]
+            after = last + 1
+        else:
+            last = gone[(held[-1][1], held[-1][2])] + 1   # his turns before it come before it
+            after = last
+        legacy = [turn[0] for turn in held if (turn[1], turn[2]) in gone]
+        kept_whole = [turn[0] for turn in held if (turn[1], turn[2]) in aliases]
+        # A file the reading before 2026-11-30 wrote keeps its own numbers up to its last turn,
+        # and his turns after it are numbered on from that turn's number, one by one, so no keeper
+        # message or command takes a number (finding A-1 of the review of 2026-11-30); a turn
+        # missing from before its last turn takes the number that reading gave it (legacy_reading).
+        if legacy or kept_whole:
+            def shown(n):
+                return old[n] if n < after else held[-1][0] + n - after + 1
+        else:
+            def shown(n):
+                return n
         marks = dict((n, unread_reasons(n, words, after_relay, altered.get(n, ())))
                      for n, _, words in new)
         payload = ""
@@ -14670,7 +15378,8 @@ def decisions_append(lane, sid, path, extra, named):
             payload = DECISIONS_HEADER % sid + "\n"
         elif not text.endswith("\n"):
             payload = "\n"
-        payload += "".join(decisions_block(n, stamp, words, marks[n]) for n, stamp, words in new)
+        payload += "".join(decisions_block(shown(n), stamp, words, marks[n])
+                           for n, stamp, words in new)
         if new or not raw:
             append_whole(fd, payload.encode("utf-8"), len(raw), target)
             # The owner's words are kept from other users (finding L2 of the review of
@@ -14693,29 +15402,47 @@ def decisions_append(lane, sid, path, extra, named):
                      "the first read had not reached")
     if mode_note:
         notes.append(mode_note)
+    if legacy:
+        notes.append("the file holds Turn %s, which this reading takes for keeper messages or "
+                     "slash commands, not his words, written there by the reading before "
+                     "2026-11-30: left as they stand, the file keeping its numbers, and his turns "
+                     "after its last turn are numbered on from it, none for a keeper message or a "
+                     "command" % turn_list(legacy))
+    if kept_whole:
+        notes.append("the file holds Turn %s as the reading before 2026-11-30 wrote it, his words "
+                     "with a keeper message in them that this reading cuts: left as it stands, "
+                     "the file keeping its numbers, and his turns after its last turn are "
+                     "numbered on from it" % turn_list(kept_whole))
     earlier = [n for n in numbers if n < last]
     if earlier:
         notes.append("%d turn(s) from before the file's last turn were missing from it and are "
-                     "appended after it (Turn %s)" % (len(earlier), turn_list(earlier)))
+                     "appended after it (Turn %s)" % (len(earlier),
+                                                      turn_list([shown(n) for n in earlier])))
     marked = [n for n in numbers if marks[n]]
     if marked:
         notes.append("%d turn(s) marked in the file as not yet read as the owner's (%s)"
                      % (len(marked), "; ".join(
-                         "Turn %s: %s" % (turn_list([n for n in marked if key in marks[n]]), text)
+                         "Turn %s: %s" % (turn_list([shown(n) for n in marked
+                                                     if key in marks[n]]), text)
                          for key, text in UNREAD_REASONS
                          if any(key in marks[n] for n in marked))))
     for key, text in TURN_CHANGES:
-        with_it = [n for n in numbers if key in altered.get(n, ())]
+        with_it = [shown(n) for n in numbers if key in altered.get(n, ())]
         if with_it:
             notes.append("Turn %s: %s" % (turn_list(with_it), text))
-    clockless = [n for n, stamp, _ in new if stamp.startswith(NO_UTC)]
+    clockless = [shown(n) for n, stamp, _ in new if stamp.startswith(NO_UTC)]
     if clockless:
         notes.append("Turn %s: %s" % (turn_list(clockless), NO_UTC))
+    out = counts["excluded"]
+    if out["keeper"] or out["command"] or out["command_output"]:
+        notes.append("%d keeper message(s), %d slash command(s) that are his acts and %d command "
+                     "output(s) in the transcript, none of them his words, never written as turns"
+                     % (out["keeper"], out["command"], out["command_output"]))
     say("extract-transcript: decisions file %s · session %s: %d human turn(s) in the transcript, "
         "%d already in the file, %d appended%s; %d record(s) opening with a relayed message, "
         "the message never written as a turn%s"
         % (target, sid, len(his), len(his) - len(new), len(new),
-           " (Turn %s)" % turn_list(numbers) if numbers else "",
+           " (Turn %s)" % turn_list([shown(n) for n in numbers]) if numbers else "",
            counts["notes"]["relays_listed"], "".join("; " + note for note in notes)))
     return 0
 
@@ -15294,7 +16021,8 @@ def main():
         p.add_argument("--model-src", default=None, help=argparse.SUPPRESS)
         p.add_argument("--effort", default=None,
                        help="effort for the head; absent, the newest head start's effort on the "
-                            "record, and with none %s (the owner's head rule)" % HEAD_EFFORT_DEFAULT)
+                            "record, and with none %s (the owner's rule of 28 November 2026)"
+                            % HEAD_EFFORT_DEFAULT)
         p.add_argument("--effort-src", default=None, help=argparse.SUPPRESS)
         p.add_argument("--config-dir", default=None,
                        help="optional: the login folder (CLAUDE_CONFIG_DIR) the head is started "
@@ -15454,9 +16182,10 @@ def main():
                         "projects root, which the lane is not granted, except the run's own "
                         "<store>/stages/<run>/reflect/ (the stage root's reflection directory)")
     p.add_argument("--projects-root", default=None, metavar="P",
-                   help="default: the head's own projects folder (AIMYTH_PROJECTS_DIR, else the "
-                        "config_dir its head-successor records, else CLAUDE_CONFIG_DIR, each "
-                        "/projects, else ~/.claude/projects)")
+                   help="default: the head's own projects folder (AIMYTH_PROJECTS_DIR, else "
+                        "the projects_root or config_dir its head-successor records, else, for a "
+                        "session no head-successor names, CLAUDE_CONFIG_DIR/projects, else "
+                        "~/.claude/projects)")
     p.add_argument("--transcript", default=None, metavar="FILE",
                    help="a frozen copy of the session's transcript, read instead of the live "
                         "one: for a self-cross reflection, a copy taken before the controls "

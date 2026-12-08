@@ -76,7 +76,9 @@ A candidate survives only if all three hold:
    than discarding it for lacking proof. What fails this clause is an agent's own generality with
    no event behind it.
 2. **Not already recorded** — check everywhere it could already live: the destination page, the
-   register, the relevant development doc, and a grep of the wiki for the claim. **Open every hit.**
+   register, the relevant development doc, a grep of the wiki for the claim and, for a rule or a
+   method, the rule files and the skill step it concerns where the lane's grants hold them, any it
+   cannot read named as not checked. **Open every hit.**
    A `grep -l` answers "does this string occur", never "is this idea recorded", and the filename it
    returns often looks unrelated — an unopened hit leaves the candidate unresolved, not
    clear.

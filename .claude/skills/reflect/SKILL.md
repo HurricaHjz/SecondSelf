@@ -3,8 +3,8 @@ name: reflect
 description: >
   Sweep the current conversation for things worth keeping — knowledge and insight, working context
   (decisions, directions, preferences), method lessons, framework defects — and propose where each
-  should be recorded, then write what the owner approves, and lessons an independent checker failed
-  to refute on a feature's existing experience page. The test is future performance across
+  should be recorded, then write what the owner approves, and lessons on a feature's existing experience page by the route
+  this skill gives each one, by default once an independent checker failed to refute it. The test is future performance across
   ALL the owner's work (research, writing, funding, life), never framework development alone; an
   intuition the owner states counts. It reports the unrecorded essentials, ranked, and no number cuts a survivor. Use ONLY on an explicit instruction: /reflect, "capture what we learned", "reflect on
   this session", "store the lessons from this". NEVER runs automatically and never fires from
@@ -52,7 +52,9 @@ Collect candidates of four kinds. The first two matter most often; the last is t
   across pages that sits on none of them, or **a stated intuition worth testing later**.
 - **Working context** — how the owner works and where they are going: a decision and its reason, a
   direction taken or abandoned, a priority, a standing preference, a constraint that will recur. Usually
-  `wiki/user/`, and usually invisible to any source-driven route.
+  `wiki/user/`, and usually invisible to any source-driven route. It includes a text the owner approved
+  in the span whose facts about them `wiki/user/` lacks: the `output` skill's Step 7 was missed, and
+  its lines are the candidate.
 - **Method / process lesson** — something about how to work that would change a future session.
 - **Defect** — a fault in a framework surface (the schema, a skill, a script).
 
@@ -68,19 +70,7 @@ that still states the old one. Each one found is a certain fix (the `--yes` sect
 statement is held first, as `wiki/developments/stale-marks.md` sets, then replaced, and the change
 is logged with its `Replaced` line under this reflection's entry.
 
-**Horizon, measured every run.** Earlier turns may have been compacted out of context, so measure the
-boundary against the on-disk session transcript instead of asserting it: `echo` a fresh nonce in shell,
-then grep for it **in a later call** under the harness transcript directory (the transcript records a
-call's result only after that call returns, so the same call cannot find its own nonce) (Claude Code: `~/.claude/projects/<vault path,
-separators as dashes>/*.jsonl`). The single file containing the nonce IS this session's record — the
-transcript logs the probe itself, which is the positive control (CLAUDE.md §11). A **negative** control here needs a needle the transcript has not already recorded: assemble it at runtime rather than typing the literal (a typed literal matches because the command logging it is part of the medium), or state the baseline count of self-hits. A control that fires against its own stated expectation is repaired, never narrated past. Count its human turns
-with a filter **verified against the visible span** (every visible human turn must be matched; beware:
-tool results, harness task-notifications AND Skill-tool injections (`isMeta: true`, opening "Base directory for
-this skill") all carry `"type":"user"` and must all be excluded: №103 cross-reflection P1, 2026-08-28; cross-reflection R1,
-2026-09-05), and report
-`visible k of N recorded turns`. **Fallback** — no transcript, no unique nonce match, or a filter that fails its own check →
-the unmeasured form: name the earliest visible turn and state that the boundary carries no control
-this run. **Never report "nothing to capture this session"** — only "nothing in the visible span".
+**Horizon, measured every run.** Before reporting how far the visible conversation reaches, read `reference/step-2-horizon.md`, beside this file.
 On `--full` (explicit request only), read the compacted-out remainder from the transcript file itself,
 declaring the token cost before reading.
 
@@ -116,7 +106,7 @@ failed>)` and skip.
   Step 7). No waste found → one row saying so and naming what was searched (the billed line's
   `rewrites` and reason tally, the trace's idle minutes and denials), since a zero-findings claim
   needs its control (§11).
-- **The waste fields are read, not recalled (2026-09-05).** Each `phase-boundary` event carries
+- **The waste fields are read, not recalled.** Each `phase-boundary` event carries
   `idle_min`, `over_cap_reports`, `denials`, `respawn_cost_usd` and `rewrites`; list each as its own
   row with the figure the field holds and the event it came from — the field is the source, never a
   memory of the run — and where an event omits one, write `field absent` rather than `0`, since a
@@ -148,11 +138,12 @@ A candidate survives only if all three hold:
    honestly by §4.6, not discarded for lacking proof. What fails this clause is *the agent's* own
    generality with no event behind it.
 2. **Not already recorded** — check *everywhere* it could already live before proposing it: the
-   destination page, `known-issues.md`, the relevant `developments/` doc, and a `grep` of `wiki/` for
-   the claim. **Open every hit.** A `grep -l` answers "does this string occur", never "is this idea
+   destination page, `known-issues.md`, the relevant `developments/` doc, a `grep` of `wiki/` for
+   the claim and, for a rule or a method, the rule files (CLAUDE.md, CUSTOMISATION.md) and the
+   skill step it concerns, any place the reader cannot read named as not checked. **Open every hit.** A `grep -l` answers "does this string occur", never "is this idea
    recorded", and the filename it returns often looks unrelated to the candidate — an unopened hit
    can be the one page already carrying the candidate's entire argument, and the candidate is then
-   proposed as novel. A hit that is not opened leaves the candidate *unresolved*, not clear. A content-mode search prints `[Omitted long matching line]` for a line over about 500 characters: that is a hit, so read the line by number. **Stamp each dedup probe with the time it ran (2026-09-06):** a reflect run over a session that
+   proposed as novel. A hit that is not opened leaves the candidate *unresolved*, not clear. A content-mode search prints `[Omitted long matching line]` for a line over about 500 characters: that is a hit, so read the line by number. **Stamp each dedup probe with the time it ran:** a reflect run over a session that
    edited the vault is checking a moving surface, and a candidate can be fixed by the same run that
    raised it, and a critic can spend its budget refuting defects that no longer exist. The stamp is what lets a later reader tell a stale candidate from a
    wrong one. This is also what stops repeat runs re-proposing the same thing; there is no session
@@ -187,7 +178,7 @@ evidence, deduplication and load-bearing clauses stay the candidate bar whatever
 mechanism that caught it** — a printed control, a failing test, an owner correction, a reviewer. An
 unwitnessed self-assessment has no witness and does not survive step 3.
 
-**Probe discipline (2026-08-27).** A dedup grep never carries an exclusion filter — one can filter out
+**Probe discipline.** A dedup grep never carries an exclusion filter — one can filter out
  the very record that makes a candidate redundant, manufacturing false novelty. And a probe's control is never
 the claim under test: pair every 0-hit with a positive control that hits on the same surface (§11),
 phrased in the subject's own vocabulary — a path or name as the checked text spells it, never as the
@@ -282,7 +273,7 @@ with the reason that blocks it — and listed in the preview as `fix (§12)`, `h
 20:27 BST; fix before register under CLAUDE.md §12, "Act now if you can").
 
 **Experience pages.** A lesson changes by aiMyth's judgement once a reflection found it and its
-independent checker failed to refute it, so the head applies it within the experience bound (`--yes`
+independent checker failed to refute it, or at a session's close by the route Cross-reflection gives it, so the head applies it within the experience bound (`--yes`
 section) and lists it under Undo if you disagree, with its evidence and exact reverse edit. A lesson the
 head is unsure of goes under Decide instead. What each mode admits:
 
@@ -319,6 +310,7 @@ only in a reply (widened to waiting lessons on 7 November 2026, provisional).
   `audited:`, and keep `sources:` and `## Sources Used` to the evidence the remaining entries cite. An
   addition moves `entry added` and `last label`, and a label is never reused. A new lesson's bracket gives, after its date, the model that learnt it and the kind of evidence behind it (a fault aiMyth made, the owner's request, others' practice, or it worked in use), in the template's order; an older entry without them reads as `model not recorded`. A reworded entry's bracket states the ground of the rule as it now stands, and is never extended with how the entry changed. A retirement removes the entry once its text is held, as `wiki/developments/stale-marks.md` sets; the log entry names the lesson in a few words, its date and the reason. Log a lesson change as
   `synthesis`. An `owner` change is outside this step: its exact text goes to him (CLAUDE.md §12).
+- **A new lesson's kind.** A new lesson goes where its moment is, as before: inside `## Rules`, under the group for its moment, or under `## Rules` itself on a page with no groups. The page sends its reader to the group for the step at hand, and the programs that read a lessons page find entries only inside `## Rules`. Before the write, name the lesson's kind: a rule, a procedure, a fact or a standing description (CLAUDE.md §4, Kinds). Where that is the kind of the heading it goes under (the kind on the heading's `Kinds:` line or, with no line, the page's first guess, rule), nothing more is written. Where it differs, the lesson is named by its label on that heading's kind line, the first line under the heading, in the one form: `Kinds: rule; E9 procedure`, or `; E9 procedure` added to a line already there. An approved preview writes that line with the entry; the automatic bound edits nothing but the entry, so there the report names the line and a later pass allowed to write kind lines writes it. The kind is the agent's reading of the lesson and never changes how the entry binds, which its label (`owner` or `lesson`) decides.
 - **Repeats and uses.** A repeat the checker confirms adds one to `repeats` on the `Measures` line in the
   same pass, as a records-only edit, which changes no claim and stamps neither `confidence:` nor
   `audited:`. Uses are counted monthly by deep-lint (Step 4a), never here.
@@ -364,7 +356,7 @@ session's transcript as of spawn — the live-write race is declared in the repo
 session (a self-cross run) the head freezes a `/tmp` copy of the transcript, from the session's verified project path and never the first match across project folders, and grants the copy
 alone, because the live file keeps growing while the lane reads it. The timing of the frozen
 copy and any follow-up reflection follows CUSTOMISATION.md's closing rule in
-"Session hand-off after a queue item". The close's follow-up check lists the owner turns with
+"Session hand-off after a queue item". A close carries one closing review, run where the session carried a ruling of the owner's or an event and by default not otherwise; its report opens with a count of the lessons kept, and a follow-up reflection reads only the owner's turns after the review's copy. The close's follow-up check lists the owner turns with
 `handsoff.py extract-transcript --session <id>`, once for each session the close covers; its extraction
 reads both carriers, typed user records and `queued_command` attachments. It also reads the relayed messages the extraction lists apart from the owner's turns, each under its sender or "(no sender named)": a relay is its sender's message, never the owner's words, and is neither counted nor quoted as an owner turn.
 
@@ -383,7 +375,7 @@ conduct faults become recordable.
 embedded in it. **Output:** findings, never writes — the FULL named candidate table including every
 discard with the page that killed it (an aggregate count hides the dedup evidence). Step 5b is not
 re-run on cross output — duplicative cost, since the fix that follows the review widens instead (owner, 20 November 2026: an independent review, then a fixer).
-At a session's close the head that runs the close is the fixer: it applies each accepted item and checks it against the record as it writes, by a fresh dedup probe AND a re-read of the cited transcript span, under CUSTOMISATION.md's Transcripts rule, and lists both before the write. A separate read-only checking helper, independent of the reflection, reads only a lesson that would be written without the owner's yes (the experience bound): it quotes each span's deciding line and answers Step 5b's experience questions, and a lesson it has not answered is not applied. Until that date the helper read every reflection that proposed a write (owner ruling 2026-11-13); it returns to that reach once a write the fixer made is found wrong where a separate check would have caught it, one case being enough, as the closing reflection's row of `wiki/developments/check-lifecycle.md` records. A cross run with `--yes` that is no session's close keeps that helper wherever the reflection proposes a write (owner ruling 2026-11-13; a reflection that proposes none takes no such helper, and that lapse returns once such a reflection is found to have missed a fault or a lesson, one case being enough). A correction to an existing line is
+At a session's close the head that runs the close is the fixer: it applies each accepted item and checks it against the record as it writes, by a fresh dedup probe AND a re-read of the cited transcript span, under CUSTOMISATION.md's Transcripts rule, and lists both before the write. A lesson that would be written without the owner's yes (the experience bound) takes one of three routes, and the head names its pick with its reason. By default a separate read-only checking helper, independent of the reflection, reads it first: it quotes each span's deciding line and answers Step 5b's experience questions, and a lesson it has not answered is not applied. A lesson that only repeats what a record states word for word is written without that helper. A lesson that touches a guard on the owner's consent goes to the owner instead, whichever of the other two it would fit (owner, 28 November 2026). Until 20 November 2026 the helper read every reflection that proposed a write (owner ruling 2026-11-13); it returns to that reach once a write the fixer made is found wrong where a separate check would have caught it, one case being enough, as the closing reflection's row of `wiki/developments/check-lifecycle.md` records. A cross run with `--yes` that is no session's close keeps that helper wherever the reflection proposes a write (owner ruling 2026-11-13; a reflection that proposes none takes no such helper, and that lapse returns once such a reflection is found to have missed a fault or a lesson, one case being enough). A correction to an existing line is
 logged as its own synthesis entry. Owner approval stays line-by-line for what needs it;
 the head writes approved items and what the experience bound admits under Step 7, each write clock-stamped. **`--yes` never applies to cross runs.** **Qualified 2026-09-06 (owner ruling):** it does apply to the hands-off boundary form, where a reflector lane reads the head's OWN session at the head's request — the lane proposes, the head re-verifies each proposal (dedup, evidence) and writes only within the `--yes` bounds (design D36). **Qualified 2026-10-01 (owner ruling), with its reach settled on 10 October 2026 (a provisional choice under the owner's rule on provisional choices):** an attended session's own cross-reflection may run with `--yes` under the same bounds, and so may that cross-reflection when the session's successor runs it over the session's transcript (for example because the session's context was full); the head re-verifies each proposal as above, and every write it makes is listed in its report so the owner can strike any one (owner ruling 23 October 2026, as the agent read it). **Qualified 2026-11-19 (owner ruling):** two more close forms write under `--yes`, within narrower bounds: a close that a helper session runs over another session's transcript, and the own close of a session that runs without the owner and is no hands-off run. Step 6's table sets what they write at once and what waits. The close's independent reviewer, the reflector, sorts each proposed write for them in its table, and its brief asks for it in these words: "For each proposed write, say which it is: a record of the owner's words or decisions, a certain fix, a register line, a correction of a working record, or anything else, which waits for the owner."
 
@@ -423,14 +415,14 @@ listed with the evidence that admitted it. It may write:
   from the page or register entry that waits for it is written in this run, `wiki/developments/` pages
   and `known-issues.md` included: a dated owner note (CLAUDE.md §4.7), the decision itself written
   into the text it changes, or an open entry's one status.
-  His words are quoted verbatim from their record, and a reading of them is a named, dated reading,
+  His words are recorded as CLAUDE.md §4.7 sets, and a reading of them is a named, dated reading,
   never his ruling (CLAUDE.md §1, "Recording the owner"). Every page that states a current state,
   including an existing `wiki/user/` page, is kept current by judgement, not only appended to (the
   owner's answer of 24 October 2026, as the agent read it): text his later words overtake, judged as
   §4.7's "Later words" sets, is brought up to date, replaced, the older text held first as
   `wiki/developments/stale-marks.md` sets, and the text built on his notes cites the note it rests
-  on, as §4.7 asks; a note his later words replace is merged under the note that stands, its
-  quotation unaltered. The log and decisions files keep their history, and the issue register keeps
+  on, as §4.7 asks; a note his later words replace is merged under the note that stands, any
+  quotation in it unaltered. The log and decisions files keep their history, and the issue register keeps
   one status per open entry. Where no page waits, Step 4
   routes the record. Step 2b's waste table is also written as the run's record of its waste.
 - **Certain fixes inside `wiki/`**, made rather than registered (CLAUDE.md §12, "Act now if you can;
@@ -450,7 +442,7 @@ listed with the evidence that admitted it. It may write:
   where a checked finding shows them wrong, each correction listed in the report for the owner to undo.
 - **The experience bound** (in the modes of Step 6): on an existing page in `wiki/experience/`,
   add, reword or retire a `lesson` entry by one anchored edit inside `## Rules`, once the independent
-  check failed to refute it, with Step 7's duties and records, and nothing else on the page. No automatic
+  check failed to refute it or, at a session's close, by the route Cross-reflection gives the lesson, with Step 7's duties and records, and nothing else on the page. No automatic
   write creates a page or a pointer, edits an `owner` entry, changes the fixed preamble, removes a section
   or retires a page's last entry, which goes to the owner as the page's joint retirement with its
   pointer. A contradiction takes CLAUDE.md §4.4's block through his word, never this bound.
@@ -507,7 +499,7 @@ own stamp), clock-stamped, and listed in the report, so it is always traceable.
 - **The in-flight lane is not weakened.** This is not a place to defer to: if something is worth filing
   while working, file it then, exactly as now.
 - **Approval terminates at the owner.** A subagent may propose; it may never approve. A `lesson` needs
-  the independent check and the head's judgement within the experience bound; an `owner` entry changes
+  the independent check, or at a session's close the route Cross-reflection gives it, and the head's judgement within the experience bound; an `owner` entry changes
   only under CLAUDE.md §12, which protects his rule text from an automatic rewrite. Under `--yes` the
   owner's standing opt-in is that approval, given in advance and only for what the bounds admit; rule
   text and a design's direction always wait for his yes on their exact wording.

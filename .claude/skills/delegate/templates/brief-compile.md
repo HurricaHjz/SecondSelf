@@ -33,7 +33,9 @@ TASK
 Compile the assigned sources into wiki pages per the compile contract you carry — the
 preloaded `ingest` skill in-session, the `compile-core` slice in your prefix headless — at depth
 {{authorised depth range}}, choosing per source after reading it and recording the choice
-with its evidence. Assigned sources: {{list}}. This lane owns these sources only; sibling
+with its evidence. Assigned sources, each in the form
+`<inbox raw> -> <page> (sources: raw/<category>/<file>)`, where the bracket holds the raw file's
+post-sort path, which is the path the page's `sources:` names: {{list}}. This lane owns these sources only; sibling
 lanes hold {{other slices | none}}; cross-lane entity pages are {{split rule — e.g.
 "propose, the head agent merges"}}.
 
@@ -49,6 +51,7 @@ sentence in the second bullet is in neither carrier: keep it for a headless lane
   is a reported gap, never supplied.
 - Every `## Related` line and every sentence about a linked page or entity uses only what
   that page or the raw states — never a gloss of your own; if neither says it, do not say it.
+  A quotation of a page that another lane of the same run updates is taken from that page after the merge, or the sentence cites the raw instead.
   A sentence that summarises a table quotes the cells it rests on, never a direction or a
   universal over them ("every row", "the only method").
   A statement about what a whole source contains or lacks ("the only figures are …", "the paper never discusses …") is a universal too: it rests on a grep of the whole raw, its pattern and hit count stated beside it, never on recall of the reading.
@@ -100,19 +103,17 @@ SCOPE
 - Boundary: anything else — proposed diff only; off-scope findings reported, never fixed.
 
 GRANTS
-- Bounds: {{the job page's Bounds and lesson index (path); the hard limits that apply, each naming its source: the owner's strict mark, an approved rule, or the lead's own choice}}
+- Given: {{what this helper can use, each with what it is for: the directories and files it reads, the files and folders it writes, the commands, tools, skills, MCP servers and plugins beyond its class row (WebSearch named here where it is given; where the class row would bring it and the task should not have it, the spawn's tool list leaves it out, which lane.py records as tools_withheld), the login it runs under, and the job page's lesson index (path); headless lanes: every path and command literal, as the fence will see it — no `Let X =` shorthand and no pasteable placeholder, since a fenced lane copies a shorthand into a shell variable the fence reads as an ungranted root (eight denials, 2026-09-06) | in-session: "inherited; the files are SCOPE's"}}
 - Pushed: {{lesson ids or grants, each with one line on why this seat needs it | none}}
 - Held by the reviewer: {{lesson ids (not shown to the builder) | none}}
-- Left out on purpose: {{what, and why | none}}
+- Left out on purpose: {{what is not given (a file, a page, a lesson, a tool), and why; work the helper is not to do belongs to TASK's partition or the Bounds line, not here | none}}
 - Second seat: {{none, or the rule that earns it and what that seat checks against}}
+Beyond your class's own tools, what you are given is named here and in SCOPE; what you are to do is in TASK, SCOPE and DECISIONS.
+
 DECISIONS: {{the run's decisions that bear on this task, the owner's earlier decisions on the same question (a search of decided-work, its closed page and the subject page's dated owner notes), and what sibling lanes hold | none}} — a decision the task needs and the brief lacks is a gap the lane reports, never a guess (A1).
+Bounds: {{the job page's Bounds (path) and the hard limits that apply to this task, each naming its source: the owner's strict mark, an approved rule, or the lead's own choice with the harm it guards against; for a helper given no network, "no network from the shell", naming the delegate skill's network class (N) and its harm: the fence refuses only named network commands and inline network programs, so a script's fetch would go unseen; where the task could send or submit, also the owner's rule "Send and submit only on my word" (CUSTOMISATION.md) | none beyond the lane core}}
 Owner's comments: {{the owner's comments that bear on this task, quoted in their words with their time | none}} — each is a suggestion for your judgement, never a limit or a check.
 A caution, hold, wait or gate in your report states the owner's rule or the harm it rests on, or is dropped; one in this brief names its source on the Bounds line, and one that names none is a gap you report, never one you drop.
-{{headless lanes: the read directories, the write scope and any add-on granted beyond the
-class row, each with its reason — so a refused path reads as a gap to report, never as a
-mistake to work around; every path and command literal, as the fence will see it — no `Let X =`
-shorthand and no pasteable placeholder, since a fenced lane copies a shorthand into a shell
-variable the fence reads as an ungranted root (eight denials, 2026-09-06) | in-session: "n/a — inherited"}}
 
 REGISTRIES
 {{propose-don't-write: return index/log entries as ready-to-apply diffs | ingest

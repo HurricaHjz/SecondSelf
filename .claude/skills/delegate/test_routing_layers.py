@@ -594,6 +594,42 @@ def lane_legs(suite, fx):
     code, out = lane_read(root)
     suite.leg("a broken overlay stops lane.py: exit 2, PROBE FAILED", code == 2 and "PROBE FAILED" in out, out[-300:])
 
+    # WebFetch rides on a class's name, never on its row: an overlay replaces a row's tools list
+    # unchecked, so a row alone must not open WebFetch (lane.py's WEB_FETCH_CLASSES, the owner's
+    # decision of 6 December 2026). A tree whose lane.py has no such rule fails these two legs.
+    fetch = ("import json, sys\nsys.path.insert(0, sys.argv[1])\nimport lane\n"
+             "data = lane.load_routing(sys.argv[2])\nfound = {}\n"
+             "for cls in sys.argv[3:]:\n"
+             "    row = data['classes'][cls]\n"
+             "    admitted = lane.fetch_admitted(cls, ['Read', 'WebSearch', 'WebFetch'])\n"
+             "    found[cls] = [row['tools'], admitted,\n"
+             "                  lane.spawn_tool_refusal('WebFetch', row['tools'], [], True, admitted) is None]\n"
+             "found['bounds'] = [lane.fetch_admitted('searcher', ['Read', 'WebSearch']),\n"
+             "                   lane.fetch_admitted('searcher', None), lane.fetch_admitted('no-such-class', ['WebFetch'])]\n"
+             "print(json.dumps(found, sort_keys=True))\n")
+    searcher = dict(class_row(["sonnet", "opus"], "opus"), tools=["Read", "WebSearch", "WebFetch"])
+    root = fx.vault({"classes": {"critic": {"tools": ["Read", "WebFetch"]},
+                                 "my-helper": dict(OWN_ROW, tools=["Read", "WebFetch"])}},
+                    table=dict(TABLE, classes=dict(TABLE["classes"], searcher=searcher)),
+                    scripts=both, own_definition=True)
+    code, out = run([PY, "-c", fetch, os.path.dirname(fx.script(root, "lane.py")), fx.table(root),
+                     "critic", "my-helper", "writer", "searcher"])
+    try:
+        found = json.loads(out)
+    except ValueError:
+        found = {}
+    suite.leg("an overlay writing WebFetch into another class's tools, or a class of the user's own, "
+              "is refused at spawn by lane.py, which admits it on class `searcher` alone (control: the "
+              "overlay reached both rows, and the table's `searcher` row passes)",
+              code == 0 and found.get("critic") == [["Read", "WebFetch"], False, False]
+              and found.get("my-helper") == [["Read", "WebFetch"], False, False]
+              and found.get("writer") == [["Read"], False, False]
+              and found.get("searcher") == [["Read", "WebSearch", "WebFetch"], True, True], out[-300:])
+    suite.leg("WebFetch needs the class's name and its definition allowing it: `searcher` whose definition "
+              "allows no WebFetch, `searcher` with no allowed list at all, and an unknown class whose "
+              "definition allows it are each not admitted",
+              code == 0 and found.get("bounds") == [False, False, False], out[-300:])
+
     closes = costs(fx.work, "closes-writer", {"writer": [2.0, 3.0, 4.0]})
 
     def fold(root, records=closes, *extra):

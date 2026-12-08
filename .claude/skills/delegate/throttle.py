@@ -48,7 +48,7 @@ Resolution rule (the routing contract selection rule; the `auto` row is task-dep
   A schema-2 record may carry `preset_model`, naming the model a preset resolves to on every
   class in place of the option the table above would pick; the effort axis keeps the table's
   rule. From the owner's ruling of 2026-09-29 `top` and `cheap` both resolve to opus there,
-  until a stronger Claude model (fable 5.5 or later) arrives and the owner says so. Every class
+  until a stronger Claude model arrives and the owner says so. Every class
   must list the named model among its options, a broken premise otherwise; a record without
   the block resolves as the table says. The one exception is a class a user's overlay gave
   options that leave the model out, which `routing_layers.py` lists under `preset_free`: it
@@ -97,15 +97,11 @@ Where the ranges come from (a deciding number carries its derivation)
   2026-09-02 under the owner's routing mandate of that date. `gate-judge` is a single
   value on both axes: a parity gate measures the routed step's executor at its default
   tier, so a gate run at any other tier measures nothing the gate exists to measure.
-  Every model ceiling except `gate-judge`'s and `memory-hunter`'s was fable, per the owner's
-  ruling of 2026-09-02, until the owner's rulings of 2026-09-22 (19:0x) and 2026-09-29
-  took fable off every other row; the writer's Claude half lost its last fable option on
-  2026-11-02 (owner ruling: fable only when he asks by name). Opus 5.5 is the default for every
-  Claude seat, and fable runs only as a by-name spawn lane.py records as
-  outside the options. Opus (Opus 5.5) is the strongest helper for closed work, and `top` and
-  `cheap` resolve every class's model to opus through `preset_model`; Astra through
-  codex-lane.py sits outside this throttle, and the routing table says which work it serves. `fable` stays in `order.model` for a
-  by-name spawn and the meter's picks tally.
+  Which model serves which work, Fable included, is the routing table's `rules` block, with any rule
+  of the user's own on Fable seats. No class row lists fable: it runs only as a by-name spawn that
+  lane.py records as outside the options. `top` and `cheap` resolve every class's model to opus
+  through `preset_model`; Astra through codex-lane.py sits outside this throttle. `fable` stays in
+  `order.model` for a by-name spawn and the meter's picks tally.
 
 Guards, each keyed on a premise that can fail
 

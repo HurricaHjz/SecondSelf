@@ -34,9 +34,7 @@ Judge each candidate under two reasons: the owner's jobs in the coming weeks, an
 
 ## Assurance records
 
-Promotion from claimed to proven needs a real task captured before its runs, a with-skill outcome followed by one distinct without-skill outcome, and a judgement comparing both against the captured criterion. The baseline may fail. The frozen task contains the routed job definition, exact invocation, criterion and complete input bytes as canonical base64, ordered by unique logical input name. Its canonical digest and evidence ID are shared by both runs, the judgement and event. Changed bytes or definitions under the same task label refuse. Functional comparisons use captured automatic checks; taste comparisons require both judgement identities to equal the explicitly configured `policy.owner_identity`. The seed and upgrade leave that identity null; it is configured through the reviewed writer, never inferred from evidence.
-
-For an explicitly assessed how-to route with objective pass/fail steps, distinct successful checked run IDs can promote instead. `policy.how_to_successes_required` defaults to two, set by judgement, unmeasured. Counts derive from checked evidence, not usage. An objective failure or the owner's captured taste rejection records a drop: proven to claimed, claimed to unproven, or a further adverse event at the floor. A negative relative comparison alone does not cause a drop. Events are ordered, append-only and cannot replay IDs or reuse old supporting outcomes after a drop; renewed support must postdate it. A drop applies to its exact row/resource/model/criterion. Preview names other users of the same installation without silently downgrading them.
+Before recording a promotion from claimed to proven, or a drop of a tier, read `reference/assurance-records.md`, beside this file, for the evidence each needs.
 
 Unproven delivery requires `freshness_decision_refs`: exactly one passing owner decision for each unproven skill in the full resource closure, including dependencies. Each captures the assistant suggestion, owner response, exact assurance scope, delivery route and all accepted uncertainties. Old/unknown dates must be named explicitly and never become claimed. Delivery `take-pattern` maps to the existing stored route `internalise`; `use-directly` maps to itself. The stored four-route enumeration is unchanged. Other people's decisions, duplicate coverage, missing dependencies and route mismatches refuse. Resource identity failures cannot be waived. Metadata/reference reading remains outside this delivery gate.
 
@@ -60,6 +58,10 @@ The deep-lint head may apply the metadata-only `audited:` and `confidence:` valu
 
 ## Acceptance, use and maintenance
 
+*Kept here from CLAUDE.md §12, whose line there points here.*
+
+ **Adoption clause:** adopting an add-on under the reviewed pattern with its scripted acceptance legs clean takes the owner's report gate without a critic; an adoption that changes a contract, a hook or a skill takes the critic like any other plan.
+
 `adopt_acceptance.py` audits current row resources and reads separately captured evidence. It never launches an installed executable or a model session. Evidence envelopes bind result and subject to a content-hashed artefact. Execution evidence also binds the current observation, criterion, positive control and negative control; executable checks include exact version output. Model task evidence binds the row, resource, tree, pin, fixture, criterion and exact model. Readers cannot manufacture trustworthy execution evidence.
 
 For `propose-first` the carrier's description (`adopt_wrapper.py --description`) states the gate before the yes form, because the description is all a session reads before it decides to load the skill: `Propose-first: offer it when <the task class> fits and wait for the owner's yes; <the yes form>` (`templates/wrapper-propose-first.md` states what counts as the yes); a description without that clause is not a `propose-first` description. For `propose-first`, test the gate in headless `claude -p` sessions with the prompt on stdin, with fitting tasks, never with a reference question (with file reading withheld a reference question invites the reference use the register allows, so it cannot tell the gates apart): with every file-reading tool withheld and the event stream recorded (`--output-format stream-json --verbose`), each task unnamed must not load the skill, and the same task naming the skill under the same flags must (the control); a load without the yes is a gate failure. Paste every result.
@@ -76,17 +78,11 @@ A changed skill candidate may supply `candidate_sources` in the reviewed plan, w
 
 ## Configuration comparison
 
-`adopt_snapshot.py snapshot --home H` inventories the complete configuration domain: `.claude.json`, `.claude/settings.json` and `.claude/skills`, including dotfiles, `.git`, directories, modes, symlinks and explicitly granted target trees. Validation requires each symlink's resolved target record, its directory children and all nested symlink target records, including an empty target directory's own record. Recomputed digests cannot excuse omitted target inventory. JSON parsing is strict, with one leading BOM accepted. Failed lookup, enumeration, decoding, read, target resolution or instability yields `PROBE FAILED`, exit 2. Only an accessible-parent `ENOENT` is absence.
-
-An exact reviewed declaration precedes installation. It names every changed logical entry and JSON pointer with operation and old/new values. Parsed JSON changes and raw bytes both count. No wildcard, new-skill shorthand, implicit exclusion or retrospective declaration can satisfy the comparison. The snapshot is a double observation, not an atomic filesystem snapshot; transient changes between observations are not proved absent.
-
-Semantic observations and declarations compare recursively with exact types: boolean `true` is not the number `1`, and `false` is not `0`. A raw-byte declaration cannot cover a missing typed pointer event.
+Before taking a configuration snapshot or writing the declaration that precedes an installation, read `reference/configuration-comparison.md`, beside this file.
 
 ## Recovery and limits
 
-Publication replaces data once, then receipt and page, with a durable pending journal and content-addressed old/new objects. A reader refuses a pending tuple. `recover --write` accepts only recorded reachable old/new combinations, repairs the corresponding projection and preserves unexpected bytes. It cannot decide a new maintenance outcome. History is retained without automatic deletion.
-
-Recovery also rechecks resources and freshness for any selected active row before publication and before clearing the journal. Revoked qualification causes refusal with the pending transaction retained; recovery does not invent a different row state.
+Before running `recover`, or when a reader refuses a pending tuple, read `reference/recovery.md`, beside this file.
 
 One writing host is required. Local advisory locks do not coordinate cloud peers. The fixed lock root is a deployment prerequisite. A non-cooperating edit after the final comparison can still be lost; hashes and receipts protect against accidental edits, not a party able to forge all files. Resource availability after the last observation remains a race.
 

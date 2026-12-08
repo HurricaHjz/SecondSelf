@@ -858,6 +858,185 @@ r = subprocess.run([sys.executable, SCRIPT, "write", "--url", "https://x.test/x"
                     "--vault-root", BOGUS], input=GOOD, capture_output=True, text=True, cwd=CWD)
 check("write refuses a non-vault root", r.returncode == 2 and "not a vault root" in r.stderr)
 
+print("== arXiv pair: an arXiv HTML capture is written with its PDF beside it (known-issues 2026-11-09 00:12 c) ==")
+# on code without the pair the legs fail by name, never crash
+_arxiv_html = getattr(cw, "arxiv_html", lambda u: "missing")
+_arxiv_pdf = getattr(cw, "arxiv_pdf", lambda u: "missing")
+_capture_plan = getattr(cw, "capture_plan", lambda u, s: [])
+HTML_ENGINE = getattr(cw, "HTML_ENGINE", "curl+markitdown (arXiv HTML)")
+AV = tempfile.mkdtemp(prefix="cwtest-arxiv-")
+os.makedirs(os.path.join(AV, "raw")); os.makedirs(os.path.join(AV, "wiki"))
+RIDA = f"cwtest-arx-{uuid.uuid4().hex[:8]}"
+rl.init(RIDA, 20)
+PDF_FIX = os.path.join(AV, "paper.pdf")      # outside raw/: the fetched PDF the write keeps
+PDF_BYTES = b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n"
+with open(PDF_FIX, "wb") as fh:
+    fh.write(PDF_BYTES)
+NOT_PDF = os.path.join(AV, "page.html")
+with open(NOT_PDF, "w", encoding="utf-8") as fh:
+    fh.write("<!DOCTYPE html><html><body>an error page served in place of the PDF</body></html>\n")
+HTMLU, PDFU = "https://arxiv.org/html/2611.00001v2", "https://arxiv.org/pdf/2611.00001v2"
+
+
+def arun(verb, *args, stdin=""):
+    return subprocess.run([sys.executable, "-B", "capture_write.py", verb, "--vault-root", AV] + list(args),
+                          input=stdin, capture_output=True, text=True, cwd=CWD)
+
+
+def araw(name):
+    p = os.path.join(AV, "raw", name)
+    return open(p, encoding="utf-8").read() if os.path.isfile(p) else None
+
+
+def front(text):
+    return text.split("\n---\n", 1)[0] if text else ""
+
+
+def tree_manifest(root):
+    out = {}
+    for d, _, files in os.walk(root):
+        for n in files:
+            p = os.path.join(d, n)
+            out[os.path.relpath(p, root)] = hashlib.sha256(open(p, "rb").read()).hexdigest()
+    return out
+
+
+FORMS = [("https://arxiv.org/html/2606.32032v2", ("2606.32032", "v2")),
+         ("https://arxiv.org/html/2606.32032v2/", ("2606.32032", "v2")),
+         ("https://arxiv.org/html/2606.32032v2#S1", ("2606.32032", "v2")),
+         ("https://www.arxiv.org/html/2606.32032", ("2606.32032", "")),
+         ("https://ar5iv.labs.arxiv.org/html/1706.03762", ("1706.03762", "")),
+         ("https://ar5iv.org/abs/hep-th/9901001", ("hep-th/9901001", "")),
+         ("https://ar5iv.org/abs/math.GT/0309136v1", ("math.GT/0309136", "v1")),
+         ("https://arxiv.org/abs/2606.32032v2", None), ("https://arxiv.org/pdf/2606.32032v2", None),
+         ("https://notarxiv.org/html/2606.32032v2", None), ("ftp://arxiv.org/html/2606.32032v2", None),
+         ("https://example.org/html/2606.32032v2", None), ("", None)]
+bad = [(u, _arxiv_html(u), want) for u, want in FORMS if _arxiv_html(u) != want]
+check(f"A-forms arXiv HTML addresses are read by form, look-alikes and abstract or PDF pages refused ({len(FORMS)} forms)",
+      not bad and len(FORMS) == 13)
+check("A-forms-pdf arXiv PDF addresses read id and version (.pdf suffix and export host included); an HTML page is no PDF",
+      _arxiv_pdf("https://arxiv.org/pdf/2606.32032v2.pdf") == ("2606.32032", "v2")
+      and _arxiv_pdf("https://export.arxiv.org/pdf/2606.32032") == ("2606.32032", "")
+      and _arxiv_pdf(HTMLU) is None and _arxiv_pdf("https://notarxiv.org/pdf/2606.32032v2") is None)
+
+# A1: the plan, then the writes it prints, PDF first
+plan = _capture_plan(HTMLU, "paper")
+r = arun("plan", "--url", HTMLU, "--slug", "paper", "--ledger-id", RIDA)
+plan_ok = ([row["role"] for row in plan] == ["pdf", "html"] and plan[0]["url"] == PDFU
+           and plan[0]["md"] == "paper-pdf.md" and plan[0]["pdf"] == "paper-pdf.pdf" and plan[1]["pdf_capture"] == "paper-pdf.md"
+           and r.returncode == 0 and r.stdout.startswith("PLAN arXiv 2611.00001v2 HTML: two captures, the PDF first")
+           and f"1 pdf  {PDFU} -> raw/paper-pdf.md + raw/paper-pdf.pdf" in r.stdout
+           and f"2 html {HTMLU} -> raw/paper.md" in r.stdout and "--pdf-capture 'paper-pdf.md'" in r.stdout
+           and "--pdf-file <scratch>/paper.pdf" in r.stdout)
+rp = arun("write", "--url", PDFU, "--ledger-id", RIDA, "--engine", "pdftotext -layout (arXiv PDF)", "--slug", "paper-pdf",
+          "--pdf-file", PDF_FIX, stdin=GOOD)
+rh = arun("write", "--url", HTMLU, "--ledger-id", RIDA, "--engine", HTML_ENGINE, "--slug", "paper",
+          "--pdf-capture", "paper-pdf.md", stdin=GOOD)
+html_front, pdf_front = front(araw("paper.md")), front(araw("paper-pdf.md"))
+kept = open(os.path.join(AV, "raw", "paper-pdf.pdf"), "rb").read() if os.path.isfile(os.path.join(AV, "raw", "paper-pdf.pdf")) else b""
+ledger = rl.load(rl.path_for(RIDA))
+write_ok = (rp.returncode == 0 and rh.returncode == 0 and kept == PDF_BYTES
+            and f"source_url: {HTMLU}" in html_front and "\npdf_capture: paper-pdf.md" in html_front
+            and f"source_url: {PDFU}" in pdf_front and "pdf_capture" not in pdf_front
+            and [c.get("pdf_capture") for c in ledger["captures"]] == [None, "paper-pdf.md"]
+            and ledger["captures"][0].get("pdf_file") == "paper-pdf.pdf"
+            and "PDF beside it: raw/paper-pdf.pdf" in rp.stdout and "pdf_capture: paper-pdf.md" in rh.stdout)
+check("A1 an arXiv HTML capture plans its PDF capture beside it, both recorded in the capture's provenance", plan_ok and write_ok)
+if not (plan_ok and write_ok):
+    print("    detail:", plan_ok, write_ok, rp.returncode, rp.stderr[-300:], rh.returncode, rh.stderr[-300:], html_front[-300:])
+
+# A2: anything else plans one capture and takes no PDF flag
+NONU = "https://example.org/blog/post"
+r = arun("plan", "--url", NONU, "--slug", "post")
+rows = [_capture_plan(u, "s") for u in (NONU, "https://arxiv.org/abs/2611.00001v2", PDFU, "https://notarxiv.org/html/2611.00001v2")]
+rw = arun("write", "--url", NONU, "--ledger-id", RIDA, "--engine", "curl+defuddle", "--slug", "post", stdin=GOOD)
+check("A2 a non-arXiv capture plans no PDF",
+      r.returncode == 0 and r.stdout.strip() == f"PLAN {NONU}: one capture, raw/post.md; no PDF beside it (not an arXiv HTML page)"
+      and all(len(x) == 1 and x[0]["role"] == "page" and "pdf" not in x[0] for x in rows)
+      and rw.returncode == 0 and "pdf_capture" not in front(araw("post.md")) and "pdf_capture" not in rw.stdout)
+
+# Guards: each refusal a planted case, the matching write above (A1) its control
+before = tree_manifest(os.path.join(AV, "raw"))
+n_before = len(rl.load(rl.path_for(RIDA))["captures"])
+with open(os.path.join(AV, "raw", "other-pdf.md"), "w", encoding="utf-8") as fh:
+    fh.write("---\ntitle: \"other\"\nsource_url: https://arxiv.org/pdf/2611.09999v2\n---\n\nbody\n")
+with open(os.path.join(AV, "raw", "oldver-pdf.md"), "w", encoding="utf-8") as fh:
+    fh.write("---\ntitle: \"old\"\nsource_url: https://arxiv.org/pdf/2611.00001v1\n---\n\nbody\n")
+with open(os.path.join(AV, "raw", "taken.pdf"), "wb") as fh:
+    fh.write(PDF_BYTES)
+before = tree_manifest(os.path.join(AV, "raw"))
+G = {}
+G["no flag"] = arun("write", "--url", HTMLU, "--ledger-id", RIDA, "--engine", HTML_ENGINE, "--slug", "g1", stdin=GOOD)
+G["missing capture"] = arun("write", "--url", HTMLU, "--ledger-id", RIDA, "--engine", HTML_ENGINE, "--slug", "g2",
+                            "--pdf-capture", "absent-pdf.md", stdin=GOOD)
+G["other paper"] = arun("write", "--url", HTMLU, "--ledger-id", RIDA, "--engine", HTML_ENGINE, "--slug", "g3",
+                        "--pdf-capture", "other-pdf.md", stdin=GOOD)
+G["other version"] = arun("write", "--url", HTMLU, "--ledger-id", RIDA, "--engine", HTML_ENGINE, "--slug", "g4",
+                          "--pdf-capture", "oldver-pdf.md", stdin=GOOD)
+G["path, not a name"] = arun("write", "--url", HTMLU, "--ledger-id", RIDA, "--engine", HTML_ENGINE, "--slug", "g5",
+                             "--pdf-capture", "../raw/paper-pdf.md", stdin=GOOD)
+G["both flags"] = arun("write", "--url", HTMLU, "--ledger-id", RIDA, "--engine", HTML_ENGINE, "--slug", "g6",
+                       "--pdf-capture", "paper-pdf.md", "--no-pdf", "why", stdin=GOOD)
+G["flag on a non-arXiv page"] = arun("write", "--url", NONU, "--ledger-id", RIDA, "--engine", "curl+defuddle", "--slug", "g7",
+                                     "--pdf-capture", "paper-pdf.md", stdin=GOOD)
+G["no-pdf on a non-arXiv page"] = arun("write", "--url", NONU, "--ledger-id", RIDA, "--engine", "curl+defuddle", "--slug", "g8",
+                                       "--no-pdf", "why", stdin=GOOD)
+G["not a PDF"] = arun("write", "--url", PDFU, "--ledger-id", RIDA, "--engine", "pdftotext", "--slug", "g9",
+                      "--pdf-file", NOT_PDF, stdin=GOOD)
+G["PDF name taken"] = arun("write", "--url", PDFU, "--ledger-id", RIDA, "--engine", "pdftotext", "--slug", "taken",
+                           "--pdf-file", PDF_FIX, stdin=GOOD)
+G["resolved copy is arXiv HTML"] = arun("write", "--url", "https://doi.org/10.1/x", "--resolved-url", HTMLU, "--ledger-id", RIDA,
+                                        "--engine", HTML_ENGINE, "--slug", "g10", stdin=GOOD)
+G["empty no-pdf"] = arun("write", "--url", HTMLU, "--ledger-id", RIDA, "--engine", HTML_ENGINE, "--slug", "g11",
+                         "--no-pdf", " ", stdin=GOOD)
+G["pdf flag outside write"] = arun("plan", "--url", HTMLU, "--pdf-file", PDF_FIX)
+G["PDF file with the HTML page"] = arun("write", "--url", HTMLU, "--ledger-id", RIDA, "--engine", HTML_ENGINE, "--slug", "g12",
+                                        "--pdf-capture", "paper-pdf.md", "--pdf-file", PDF_FIX, stdin=GOOD)
+WANT = {"no flag": "written with the paper's PDF captured beside it", "missing capture": "no such capture beside",
+        "other paper": "not the PDF of arXiv 2611.00001v2", "other version": "not the PDF of arXiv 2611.00001v2",
+        "path, not a name": "takes the file name of a capture beside", "both flags": "exclude each other",
+        "flag on a non-arXiv page": "belong to an arXiv HTML capture only", "no-pdf on a non-arXiv page": "belong to an arXiv HTML capture only",
+        "not a PDF": "is not a PDF", "PDF name taken": "taken.pdf exists", "resolved copy is arXiv HTML": "written with the paper's PDF",
+        "empty no-pdf": "non-empty one-line reason", "pdf flag outside write": "belong to write",
+        "PDF file with the HTML page": "beside its own conversion"}
+wrong = [k for k, res in G.items() if res.returncode != 2 or WANT[k] not in res.stderr]
+check(f"A-guards each planted bad pairing is refused, exit 2, with its reason ({len(G)} cases)", not wrong and len(G) == 14)
+if wrong:
+    print("    wrong:", [(k, G[k].returncode, G[k].stderr[-200:]) for k in wrong])
+after = tree_manifest(os.path.join(AV, "raw"))
+check("A-guards-nothing-written the refused writes leave raw/ byte-identical and the ledger uncounted",
+      before == after and len(before) >= 6 and len(rl.load(rl.path_for(RIDA))["captures"]) == n_before)
+_victim = os.path.join(AV, "raw", "other-pdf.md")   # planted above, so present on any code
+_mode = os.stat(_victim).st_mode
+with open(_victim, "r+b") as fh:
+    _b = fh.read(1); fh.seek(0); fh.write(bytes([_b[0] ^ 1]))
+os.chmod(_victim, _mode)
+check("A-guards-control a one-byte change to a protected capture in the same folder, same permissions, is caught by the manifest",
+      tree_manifest(os.path.join(AV, "raw")) != after)
+with open(_victim, "r+b") as fh:
+    fh.seek(0); fh.write(_b)
+with open(os.path.join(AV, "raw", "viadoi-pdf.md"), "w", encoding="utf-8") as fh:
+    fh.write(f"---\ntitle: \"via doi\"\nsource_url: https://doi.org/10.1/x\nresolved_url: {PDFU}\n---\n\nbody\n")
+r = arun("write", "--url", HTMLU, "--ledger-id", RIDA, "--engine", HTML_ENGINE, "--slug", "viadoi",
+         "--pdf-capture", "viadoi-pdf.md", stdin=GOOD)
+check("A-resolved a PDF capture taken from an open copy pairs on its resolved_url (the row's own URL is a DOI)",
+      r.returncode == 0 and "\npdf_capture: viadoi-pdf.md" in front(araw("viadoi.md")))
+r = arun("write", "--url", HTMLU, "--ledger-id", RIDA, "--engine", HTML_ENGINE, "--slug", "withdrawn",
+         "--no-pdf", "the PDF is withdrawn on arXiv", stdin=GOOD)
+check("A-no-pdf an arXiv HTML capture whose PDF cannot be had records why, never a silent absence",
+      r.returncode == 0 and '\npdf_capture: "none — the PDF is withdrawn on arXiv"' in front(araw("withdrawn.md")))
+# the plan verb writes nothing: the vault and the script home keep their manifests across plans
+home_before, vault_before = tree_manifest(CWD), tree_manifest(AV)
+for u in (HTMLU, NONU, "https://ar5iv.org/abs/hep-th/9901001"):
+    arun("plan", "--url", u)
+check("A-plan-stdout-only plan writes nothing in the vault or the script home (its own control: the manifests above)",
+      tree_manifest(CWD) == home_before and tree_manifest(AV) == vault_before and len(vault_before) >= 8)
+r = arun("plan", "--url", "https://ar5iv.org/abs/hep-th/9901001")
+check("A-plan-unversioned an unversioned address plans an unversioned PDF and warns that each serves the latest",
+      r.returncode == 0 and "https://arxiv.org/pdf/hep-th/9901001 ->" in r.stdout and "carries no version" in r.stdout)
+shutil.rmtree(AV)
+os.remove(rl.path_for(RIDA))
+
 os.remove(rl.path_for(RID))
 os.remove(rl.path_for(RID2))
 os.remove(rl.path_for(RID3))

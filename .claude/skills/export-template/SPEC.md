@@ -13,7 +13,7 @@ SecondSelf/                       (= template-export/)
 ├── .gitattributes
 ├── setup.sh                   # first-run bootstrap (registries; the lane home via `lane.py init`; --with-example; --reset) and the core's lock (--lock; --unlock), the opt-in kits (--enable; --disable) and a private backup (--backup)
 ├── CLAUDE.md                  # the agent's contract
-├── .claude/skills/            # ingest · gather · delegate (with lane.py, the fence, routing.json, the lane core and slices) · query · output · reflect · lint · deep-lint · attic · qmd-search · adopt · project · weekly-audit · suggest · export-template (ships with its payload/)
+├── .claude/skills/            # ingest · gather · delegate (with lane.py, the fence, routing.json, the lane core and slices) · query · output · reflect · lint · deep-lint · attic · qmd-search · adopt · project · weekly-audit · suggest · workflow-design · dream · export-template (ships with its payload/)
 ├── .claude/hooks/             # the files payload/shipped-hooks.txt names, and optional-hooks.json, the opt-in kits `setup.sh --enable` merges
 ├── .claude/agents/            # the helper definitions; each one's model: and effort: lines are derived by the throttle
 ├── .claude/core-paths         # the core, one git pathspec a line, packaged from payload/core-paths.txt
@@ -47,8 +47,7 @@ The skills line above names this release's skills. The export copies every skill
 
 ## KEEP / STRIP (copied from the live vault by the builder)
 
-`professor-loop` stays out of public builds (the owner's decision of 3 November 2026, answer 3g; its
-upgrade is set for v0.10.2, moved from v0.10.1 by his yes of 9 November 2026).
+`professor-loop` stays out of public builds (the owner's decision of 3 November 2026, answer 3g).
 
 - **KEEP →** CLAUDE.md, MANUAL.md, `README.md`/`LICENSE.md` + `assets/` (from the vault root),
   `.claude/skills/**` — every publishable skill, including `export-template` (the maintainer's publish tool, with its `payload/`), except `professor-loop` while its standalone prerequisites are being prepared,

@@ -1276,8 +1276,8 @@ if grep -q 'fired quit=False msg=resume-head: exit 0' "$T/keys.txt"; then
 else
   no "\`r\` did not fire after a stop: $(grep -m1 fired "$T/keys.txt")"
 fi
-if grep -q -- '--run run-stopped --model opus --effort max' "$STUB_ARGS"; then
-  ok "the stub was invoked with --run, the fallback model (opus: the record names no head model) and --effort max (AIMYTH_WATCH_RESUME_CMD)"
+if grep -q -- '--run run-stopped --model opus$' "$STUB_ARGS" && ! grep -q -- '--effort' "$STUB_ARGS"; then
+  ok "the stub was invoked with --run and the fallback model (opus: the record names no head model), and no --effort, so resume-head keeps the recorded effort (AIMYTH_WATCH_RESUME_CMD)"
 else
   no "the stub arguments are wrong: $(cat "$STUB_ARGS")"
 fi
@@ -1291,7 +1291,7 @@ if grep -q 'quit quit=True' "$T/keys.txt" && grep -q 'model from a field: fable-
 else
   no "the q key or the model rule is wrong"
 fi
-if grep -q 'command: .*handsoff.py resume-head --run run-stopped --model fable --effort max' "$T/keys.txt"; then
+if grep -q 'command: .*handsoff.py resume-head --run run-stopped --model fable$' "$T/keys.txt"; then
   ok "the unstubbed command line is handsoff.py resume-head beside this script"
 else
   no "the default resume command is wrong: $(grep -m1 command: "$T/keys.txt")"

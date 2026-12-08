@@ -9,7 +9,7 @@ block, whitespace collapsed. Prints the rendered rubric to stdout; with --out DI
 <dir>/rubric.md and prints the one Test line it embedded instead. A missing template, definition or
 Test, or a placeholder left unrendered, prints PROBE FAILED and exits 2.
 
-  render-rubric.py [--style NAME] [--vault DIR] [--template FILE] [--out DIR]
+  render-rubric.py [--style NAME] [--vault DIR] [--template FILE] [--out DIR] [--test-only]
 """
 import argparse
 import datetime

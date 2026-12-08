@@ -18,6 +18,7 @@ vault:adopt
 vault:attic
 vault:deep-lint
 vault:delegate
+vault:dream
 vault:export-template
 vault:gather
 vault:ingest
@@ -29,10 +30,12 @@ vault:query
 vault:reflect
 vault:suggest
 vault:weekly-audit
+vault:workflow-design
 agent:critic.md
 agent:memory-hunter.md
 agent:planner.md
 agent:reflector.md
+agent:searcher.md
 agent:verifier.md
 agent:wiki-compile.md
 agent:builder.md

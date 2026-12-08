@@ -86,28 +86,14 @@ bash .claude/skills/export-template/export_template.sh template-export
 ```
 
 ## Where the publish files live
-The professor-loop skill is excluded from public builds while its standalone prerequisites are being prepared (the owner's decision of 3 November 2026, answer 3g; its upgrade is set for v0.10.2, moved from v0.10.1 by his yes of 9 November 2026 so that v0.10.1 could ship the README). Build and push remove any previous generated copy of that skill from the destination. The source skill remains local. Other skills continue to be discovered automatically.
+The professor-loop skill is excluded from public builds while its standalone prerequisites are being prepared (the owner's decision of 3 November 2026, answer 3g). Build and push remove any previous generated copy of that skill from the destination. The source skill remains local. Other skills continue to be discovered automatically.
 
-- **At the vault root** — `README.md`, `LICENSE.md`, `CITATION.cff` + the `assets/` screenshot
-  (canonical and visible; edit them in place).
-- **`payload/` (in this skill)** — the build machinery: setup.sh, `.gitignore`/`.gitattributes`
-  (kept as inert `*.txt`), `settings.json` (shipped as `.claude/settings.json`; updates may
-  replace it, so a user's own settings go in `.claude/settings.local.json`, and an approval
-  that lands in its `permissions.allow` list stays until a release changes that file),
-  `core-paths.txt` (shipped as `.claude/core-paths`: the core, one git pathspec a line) and
-  `github/` (shipped as `.github/`: the issue forms), plus the seed demo.
-
-Both round-trip: **push reads** from these locations; **`pull --apply` writes** back to them (the root docs →
-the vault root, the machinery → `payload/`), so a repo-side edit flows home on the next pull and is never
-clobbered by a push. The only thing deleted after a publish is the build dir (`template-export/`); the root
-files and `payload/` always stay. A vault updated by an older exporter, whose pull did not know a newer root file,
-needs no second pull: a push keeps the clone's copy of that file and says so, the next ordinary pull brings it to
-the vault root, and only a fresh build stops on it, naming that pull.
+Before editing a root document or a `payload/` file that a publish reads, or when a push says it kept the clone's copy of a root file, or a fresh build stops on one, read `reference/publish-files.md`, beside this file.
 
 ## Publish (push) — guided; the agent automates, you confirm
 When the user wants to publish/update the public repo (`/export-template publish`, "push the latest
 framework"), do it end-to-end but **pause once for confirmation before anything goes public**:
-**Run the chain, never its steps (2026-09-08).** `bash .claude/skills/export-template/publish.sh --release <candidate> <repo>`
+**Run the chain, never its steps.** `bash .claude/skills/export-template/publish.sh --release <candidate> <repo>`
 runs steps 1 and 2 as one `&&` chain — pull, overlay, stage, README images, drift check, payload gate, release gate, throttle gate —
 prints the recap, writes it to `output/publish-recap.txt` and STOPS there with nothing committed. Its last line is
 `recap-digest <digest>`: the fingerprint of that recap and of the staged tree it describes, which step 4 hands back.
@@ -127,18 +113,7 @@ Suite: `test_publish_sh.sh`.
    git -C <repo> --no-pager diff --cached            # full diff (skip only if very large)
    ```
    **Show the user** this and state plainly what will be published.
-   **Drift check (2026-09-06):** before the recap, compare every staged file that also exists in the vault with its
-   vault copy (`cmp -s` per path from `git diff --cached --name-only`; files the export transforms differ by design, and a
-   file with `vault-local` blocks is compared after the same strip) and list any other difference with both mtimes. A difference means the
-   vault changed after the overlay (a concurrent session can edit a shipped file between overlay and commit): re-overlay and re-gate, or name the exclusion in the recap. Never commit a tree you have not compared.
-   `publish.sh` makes this comparison itself and derives the by-design classes from `export_template.sh` — the paths
-   `apply_fixes()` rewrites and the conditional-compile marker whose blocks it strips — plus the files packaged from
-   the skill's `payload/`; it runs a marked file through `strip_vault_local.py`, the export's own strip, before it
-   compares, names every exemption in the recap and stops on anything else.
-   **Writing a marker (`vault-local`, in Markdown):** an inline block goes exactly from its first marker to its last, so
-   the begin marker sits straight after the last word that ships and the fragment carries the space it needs inside the
-   markers; a block alone on its lines goes with those lines. A re-wrap must keep a marker whole: a split marker halts
-   the export.
+   **Drift check:** when `publish.sh` stops at its drift check, or before you write a `vault-local` marker in a shipped file, read `reference/drift-and-markers.md`, beside this file.
    **Payload gate (mandatory, before the recap, AFTER `git add -A`):**
    `python3 .claude/skills/export-template/publish_guard.py <repo>` must exit 0. It reads the
    staged tree from git's INDEX (the bytes a commit writes) and runs four probes: an absolute
@@ -163,30 +138,8 @@ Suite: `test_publish_sh.sh`.
    path assembles the example from parts rather than writing it as a literal. Scope is keyed on
    the observable property, never a filename list, so the next artefact class halts without an
    edit here. Quote both of its output lines in the recap. Suite: `test_publish_guard.sh`.
-   **Credential parsing limits:** the parser reads one `KEY=value` assignment per line, with an optional `export` prefix; blank lines and comment lines are skipped. It trims surrounding whitespace. A value beginning with a single or double quote ends at the first matching quote, treating a backslash and the following byte as a pair inside double quotes. All text after that closing quote is ignored. An unquoted value ends at whitespace followed by `#`; otherwise spaces and quotes within it are kept. The parser does not expand `$`, run command substitutions, join quoted segments or continue values across lines. Its backslash forms cover only the tables and unquoted rule in `value_readings`, not every shell or dotenv interpretation. The 6-byte floor applies to each extracted reading: a quoted prefix below that floor is not checked even if ignored trailing text would make the full value longer.
-   **Draft mode (`publish_guard.py --draft <file>`):** the `suggest` skill's gate. The same probes read one suggestion draft
-   before a person files it as a public issue, with the same exits: 0 clean, 1 hits, 2 a broken premise. No allowlist
-   applies, and the default agent name `setup.sh` seeds is no needle there, since it identifies nobody. A hit warns:
-   a person decides, and nothing files by itself. Its path probe reads more spellings than a payload's, because a draft
-   is a person's paste; the guard's header lists them, and what it still does not read.
-   **What the gate leaves to you** (it derives and adjudicates; the judgement stays yours):
-   - **Extra strings only you can name** — an affiliation, a second handle, an ORCID — go one per
-     line in `output/publish-gate-strings.txt` (owner-local, never shipped, absent by default and
-     reported as absent on every run). Nothing else reaches the gate that the vault cannot derive.
-   - **A credential finding has no allowlist.** Remove the value from the payload, and rotate it
-     if it was ever pushed. A value shorter than 6 bytes is not scanned (floor set by judgement, unmeasured) — at that length it is
-     ordinary text — and every run counts those on its `personal-strings:` line.
-   - **An unallowlisted hit halts for inspection.** Judge it: fix the payload, or adjudicate it into
-     `publish-allowlist.md` with its reason, once, permanently. That file states its own format and
-     the guard parses it, so an entry that names no file or an unknown placeholder halts the gate.
-   - **A provisional entry** (an owner-ruled deferral of a class fix to a named release) carries
-     per-file occurrence counts. While the class is deferred those counts track the files' growth:
-     an over-cap finding on a file the entry already names is a count refresh, a hit in any other
-     file is a real finding.
-   - **Its expiry** is reported on every run. At the recap, once the candidate version is derived,
-     re-run with `--release <ver>`: a provisional entry the candidate has reached becomes a finding
-     and must be removed or re-adjudicated before the commit.
-   **Throttle gate (mandatory, before the recap):** `python3 .claude/skills/delegate/throttle.py check --require auto` must exit 0 on the vault (`auto` is the default preset from 2026-09-08; a vault still at `default` fails this gate until its owner runs `throttle.py set auto`) — a template is never published with floor definitions, drifted tiers or a description naming a current tier; a `PROBE FAILED` halts the publish like any other gate failure.
+   **When the payload gate halts or reports an expiry,** read `reference/payload-gate.md`, beside this file, before you judge the finding; the same file describes the draft mode the `suggest` skill runs.
+   **Throttle gate (mandatory, before the recap):** `python3 .claude/skills/delegate/throttle.py check --require auto` must exit 0 on the vault (`auto` is the default preset; a vault still at `default` fails this gate until its owner runs `throttle.py set auto`) — a template is never published with floor definitions, drifted tiers or a description naming a current tier; a `PROBE FAILED` halts the publish like any other gate failure.
    **Candidate recap — mandatory final confirmation:** before committing, present the **candidate's
    row** — `Ver | Feature | What it does | What it achieves` — verified against the actual files/tests
    (never from memory). **Derive the version number from evidence, not memory**: read
@@ -195,7 +148,7 @@ Suite: `test_publish_sh.sh`.
    current minor so far plus the candidate, each row verified — runs only at a **minor-version
    boundary** (the first release of a new minor, vX.Y.0) or when the owner asks for a "full recap".
    The user's go-ahead on the presented recap is the publish approval.
-   **Framework paths are name-neutral (2026-08-28).** The agent's own name is user-space config
+   **Framework paths are name-neutral.** The agent's own name is user-space config
    (`agent_name`, whose default the shipped `setup.sh` seeds and a user can change), so no shipped path or env var may embed
    it. The agent home is `~/.llm-wiki/` (ingest run ledger, and any future agent-owned state) and
    the lane belt is `LLM_WIKI_LANE`. A vault whose home already sits elsewhere aliases it with a
@@ -244,17 +197,7 @@ When the user wants to bring a newer framework from the repo into their vault ("
    (add `--with-graph` only if they also want the colour scheme).
 4. **Report** what changed; suggest re-reading CLAUDE.md and reopening Obsidian if skills/graph changed.
 
-**In a clone, what `--apply` does.** Git writes every core file. The script lifts Obsidian's four `skip-worktree` marks,
-runs `git merge --ff-only --no-overwrite-ignore` onto the newest commit of the branch the clone follows, then
-`bash setup.sh --lock`, which sets the marks and locks the core again, whichever way the merge went. Nothing else runs: no
-step sets a file aside, replaces a file the user changed or saves the throttle's lines, and git's own refusals stand, each
-naming the file in the way. A refusal or a failure exits 1. A user whose throttle is not `auto`, or whose
-`.claude/routing.local.json` changes a helper, follows MANUAL.md's "Updating", which also says what to do when git refuses
-and how to recover from a failure partway. A backup by `bash setup.sh --backup <URL>` adds no commit the release lacks.
-`python3 .claude/hooks/core-check.py --report` prints the core's state after an update.
-
-**From a separate clone,** the copying pull refuses a vault that is itself a clone of the release, whose root files it would
-leave old, and it prints stale skills and agents in place of deleting them.
+Before running `--pull --apply`, or when git refuses during it, read `reference/pull-apply.md`, beside this file, for what the apply does in a clone and from a separate clone.
 
 ## Guarantees
 - **One direction per run:** `--pull` and `--push` are mutually exclusive (passing both errors out) — the
@@ -300,6 +243,23 @@ See RUNBOOK.md §B (verify: content git-ignored; framework tracked; no personal 
 §C (publish: GitHub New repo → `git init/add/commit/remote/push` → mark as a Template repository).
 
 ## Private vault backup (agent-maintained)
+
+*Kept here from CLAUDE.md §7 and §11, whose lines there point here; the § numbers in it are CLAUDE.md's.*
+
+- **Version control / backup**: a *private* repository of the user's own holds the user's layer, knowledge included, and `bash setup.sh --backup <URL>` sends it there from a git folder outside the vault, so nothing is committed in a clone of the public repo; `export-template` publishes the *framework only* to the *public* repo. Two repos, never crossed (§11).
+  - **Public framework repo** — the shared template, published via the `export-template` skill into a
+    *separate clone*. Track only **how the system works** (`CLAUDE.md`, `MANUAL.md`, `README`/`LICENSE`/`CITATION.cff`,
+    `.claude/skills/**`, `.claude/agents/`, the shipped hooks and settings, the Obsidian config, the
+    skeleton, `examples/`); **never `git add`** captured
+    or compiled **knowledge** — `wiki/**` (incl. `index.md`, `log.md`), `raw/**`, `assets/**`,
+    `output/**`; the shipped `.gitignore` enforces this. Committable here only if it changes the
+    *system*, not if it is *content the system produced*. A user's copy is a clone of this repo: its
+    core is read-only and each update replaces the core whole, the user's changes live in their own
+    layer, and a wished core change leaves as a suggestion (§12).
+  - **Private vault backup** — a *different repo*: the **whole vault, knowledge included, to a PRIVATE
+    remote**. **Never point the backup remote at the public framework repo**, and never publish
+    knowledge. The **agent maintains it** — after every successful public publish, and on request —
+    via the skill's Private backup step, report-only; routine backups are **never logged**.
 
 **Stop first in a user's copy.** Where `.claude/core-paths` exists, or `origin` is the public
 repository (`repository-code` in `CITATION.cff`), a backup commit in the clone would stop every

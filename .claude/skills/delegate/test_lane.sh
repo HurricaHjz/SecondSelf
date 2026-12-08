@@ -949,6 +949,73 @@ print("ok" if " fence ? · " in unread and " fence 0 · " in read and close["den
 FN_SUMMARY_END
 )
 eq "FN09 a close with no transcript read shows fence ? in its summary, its record count left an integer; with a transcript it shows fence 0 (control)" "$FN9" "ok"
+# RT01-RT05: the close summary's running-total line (the waste diagnosis of 27 November 2026): the
+# lane's passes and the run's helpers so far, read from the record the close names, printing only.
+RT=$("$PY" - "$LANE" "$F/rec-rt.jsonl" <<'RT_TOTAL_END'
+import hashlib, importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("lane_rt", sys.argv[1])
+lane = importlib.util.module_from_spec(spec); spec.loader.exec_module(lane)
+rec = sys.argv[2]
+def ln(event, name, pid, ts, **kw):
+    return dict(kw, event=event, run="r", lane=name, pass_id=pid, session_id="s-" + name, ts="2026-11-25T%s+0000" % ts)
+rows = [ln("lane-open", "X", "x1", "10:00:00"), ln("lane-open", "Y", "y1", "10:00:00"),
+        ln("lane-closed", "Y", "y1", "10:05:00", close_id="cy1", total_cost_usd=3.0, a3_record=rec),
+        ln("lane-closed", "X", "x1", "10:10:00", close_id="cx1", total_cost_usd=2.0, a3_record=rec),
+        ln("lane-resumed", "X", "x2", "10:12:00"),
+        ln("lane-closed", "X", "x2", "10:20:00", close_id="cx2", total_cost_usd=5.0, a3_record=rec),
+        ln("lane-open", "Z", "z1", "10:21:00"),
+        ln("lane-closed", "Z", "z1", "10:30:00", close_id="cz1", total_cost_usd=7.0, a3_record=rec),
+        dict(ln("lane-closed", "W", "w1", "10:31:00", close_id="cw1", total_cost_usd=1.0, a3_record=rec), run="other")]
+with open(rec, "w") as handle:
+    for n, row in enumerate(rows):
+        handle.write(json.dumps(row) + "\n")
+        if n == 1:
+            handle.write('{"event": "lane-closed", "lane": "X", "total_cost_u\n')     # a torn line
+before = hashlib.sha256(open(rec, "rb").read()).hexdigest()
+out = []
+out.append(lane.running_total_line(rows[5]))        # X's second close: Z's later close is not yet so far
+out.append(lane.running_total_line(rows[2]))        # Y's close, the run's first
+fresh = ln("lane-closed", "X", "x3", "10:40:00", total_cost_usd=6.5, a3_record=rec, duration_s=300)
+out.append(lane.running_total_line(fresh))          # a close the record does not hold yet is added once
+out.append(lane.running_total_line(dict(rows[5], a3_record=None)))
+out.append(lane.running_total_line(dict(rows[5], a3_record=rec + ".absent")))
+print(json.dumps({"lines": out, "same": before == hashlib.sha256(open(rec, "rb").read()).hexdigest()}))
+RT_TOTAL_END
+)
+RT_LINE(){ printf '%s' "$RT" | "$PY" -c 'import json, sys; d = json.load(sys.stdin); print(d["lines"][int(sys.argv[1])] if sys.argv[1] != "same" else d["same"])' "$1" 2>&1; }
+eq "RT01 at X's second close: X's 2 passes cost its session's last total \$5 over 10 + 8 min; the run so far adds Y's \$3, not Z's later close nor another run's; the torn line is named" \
+  "$(RT_LINE 0)" "running total: lane X 2 passes · \$5.00 · 18 min of passes · run r 2 helpers, 3 passes · \$8.00 · 23 min of passes · 1 damaged record line skipped"
+eq "RT02 at the run's first close, the run total is that close alone (the torn line before it named)" \
+  "$(RT_LINE 1)" "running total: lane Y 1 pass · \$3.00 · 5 min of passes · run r 1 helper, 1 pass · \$3.00 · 5 min of passes · 1 damaged record line skipped"
+eq "RT03 a close not yet in the record is counted once, timed from its duration_s where no start line names its pass" \
+  "$(RT_LINE 2)" "running total: lane X 3 passes · \$6.50 · 23 min of passes · run r 3 helpers, 5 passes · \$16.50 · 37 min of passes · 1 damaged record line skipped"
+eq "RT04 a close naming no record, and one naming a missing record, give the unread form, never an error" \
+  "$(RT_LINE 3) | $(RT_LINE 4)" "running total: unread (the close names no run record, run or lane) | running total: unread (no run record at $F/rec-rt.jsonl.absent)"
+eq "RT05 the record is byte-identical after every read" "$(RT_LINE same)" "True"
+RT6=$(grep -A1 '^lane run-test-fn/FN8: ' "$F/fn8.out" | sed -n 2p)
+if printf '%s\n' "$RT6" | grep -q -E '^running total: lane FN8 1 pass · \$[0-9]+\.[0-9]{2} · [0-9]+ min of passes · run run-test-fn 1 helper, 1 pass · \$[0-9]+\.[0-9]{2} · '; then
+  ok "RT06 end to end: a spawned lane's close summary is followed by its running-total line [$RT6]"
+else no "RT06 the running-total line after FN08's summary  [$RT6]"; fi
+# RT07-RT10: the pick's Fable question (the launcher's addition to the same work): one line at each
+# spawn once the model and effort are picked, before the helper starts; none on a resume.
+RT7U=$("$PY" - "$LANE" <<'RT_FABLE_END'
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("lane_rt7", sys.argv[1])
+lane = importlib.util.module_from_spec(spec); spec.loader.exec_module(lane)
+print(lane.fable_check_line("opus", "high"))
+RT_FABLE_END
+)
+eq "RT07a the line names the pick and asks the rule's question" "$RT7U" \
+  "fable check: opus at high picked; is this very hard or very important work? Fable fits that, by his rule on Fable seats"
+RT7P=$("$PY" -c 'import json, sys
+rows = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
+o = [r for r in rows if r.get("event") == "lane-open" and r.get("lane") == "FN8"][-1]
+print(o["model"], o["effort"])' "$F/rec-fn.jsonl" 2>&1); RT7M=${RT7P% *}; RT7E=${RT7P#* }
+RT7N=$(grep -n '^fable check: ' "$F/fn8.out" | cut -d: -f1); RT7S=$(grep -n '^lane run-test-fn/FN8: ' "$F/fn8.out" | cut -d: -f1)
+if [ "$(grep -c '^fable check: ' "$F/fn8.out")" = 1 ] && [ -n "$RT7M" ] && [ -n "$RT7S" ] && [ "${RT7N:-0}" -lt "$RT7S" ] \
+   && grep -q -F -x "fable check: $RT7M at $RT7E picked; is this very hard or very important work? Fable fits that, by his rule on Fable seats" "$F/fn8.out"; then
+  ok "RT07b end to end: FN08's spawn prints the line once, naming its recorded pick ($RT7M at $RT7E), before its close summary"
+else no "RT07b the Fable question on FN08's spawn  [pick $RT7M/$RT7E; line ${RT7N:-none}, summary ${RT7S:-none}: $(grep '^fable check' "$F/fn8.out")]"; fi
 
 env STUB_REFUSAL=1 $LANEV "$PY" "$LANE" spawn --choice-reason 'fixture pick' --expect-usd 2 --home "$LHOME" --routing "$R" \
   --brief "$F/brief.md" --projects-root "$PROJ" --run run-test-e --lane L5 --class verifier \
@@ -2233,6 +2300,9 @@ if [ "$RC" = 0 ] && [ "$(argafter --resume)" = "$SIDB" ] && ! grep -qx -- '--ses
    && [ -f "$STORE/spawn-records/run-test-b-in-L2/run-test-b-brief-L2-pass2.md" ]; then
   ok "resume re-enters the session (--resume <id>, the follow-up on stdin, the open's model and effort) and records lane-resumed plus a new lane-closed"
 else no "resume  [exit $RC: $(printf '%s' "$RS" | head -3 | tr '\n' ' ')]"; fi
+if [ "$(printf '%s\n' "$RS" | grep -c '^fable check: ')" = 0 ] && [ "$(printf '%s\n' "$RS" | grep -c '^running total: lane L2 2 passes · ')" = 1 ]; then
+  ok "RT08 a resume prints no Fable question (control: the same output holds the resume's running-total line)"
+else no "RT08 the resume's output  [$(printf '%s\n' "$RS" | grep -E '^(fable check|running total)' | tr '\n' '|')]"; fi
 printf '{"run": "run-test-old", "lane": "O", "event": "lane-open", "class": "verifier"}\n{"run": "run-test-old", "lane": "O", "event": "lane-spawned", "session_id": "old-sid"}\n{"run": "run-test-old", "lane": "O", "event": "lane-closed", "ts": "2026-01-01T00:00:00+0000", "session_id": "old-sid"}\n' > "$F/rec-old.jsonl"
 ERR=$($LANEV "$PY" "$LANE" resume --run run-test-old --lane O --brief "$F/brief-follow.md" --record "$F/rec-old.jsonl" 2>&1); RC=$?
 if [ "$RC" = 2 ] && printf '%s' "$ERR" | grep -q 'resume window'; then
@@ -3280,6 +3350,11 @@ if [ "$RC" = 0 ] && printf '%s\n' "$WD" | grep -q '^lane run-test-dt1/D1: .* com
    && [ "$(recfield "$F/rec-dt1.jsonl" lane-closed wrapper_pid)" = "$DPID" ]; then
   ok "watch on a detached lane waits for the worker's close; lane-spawned and lane-closed carry the worker's pid as wrapper_pid"
 else no "watch on a detached lane  [exit $RC: $(printf '%s' "$WD" | head -2 | tr '\n' ' '); wrapper_pid $(recfield "$F/rec-dt1.jsonl" lane-spawned wrapper_pid) vs $DPID]"; fi
+RT9L="$STORE/spawn-records/run-test-dt1-detached-D1.log"
+if [ "$(grep -c '^fable check: ' "$F/dt1.err")" = 1 ] && [ -f "$RT9L" ] && [ "$(grep -c '^fable check: ' "$RT9L")" = 0 ] \
+   && [ "$(grep -c '^lane.py: summary: ' "$F/dt1.err")" = 1 ] && [ "$(grep '^lane.py: summary: ' "$F/dt1.err" | grep -c 'fable')" = 0 ]; then
+  ok "RT09 a detached spawn asks once, on the caller's stderr (stdout keeps its one line, above), never in the worker's log, and the caller summary does not count it as a warning"
+else no "RT09 the detached Fable question  [err: $(grep -E '^(fable check|lane.py: summary)' "$F/dt1.err" | tr '\n' '|'); log: $(grep -c '^fable check' "$RT9L" 2>&1)]"; fi
 DT2=$(env STUB_EXIT=9 $LANEV "$PY" "$LANE" spawn --choice-reason 'fixture pick' --expect-usd 2 --home "$LHOME" --routing "$R" --brief "$F/brief.md" \
       --projects-root "$PROJ" --run run-test-dt2 --lane D2 --class verifier --grant "$F/granted" \
       --silence-s 0 --poll-s 1 --record "$F/rec-dt2.jsonl" --reason '(a) detach, failing worker' --detach 2>&1); RC=$?
@@ -5167,8 +5242,12 @@ for dry,extra in ((False,()),(False,("--detach","--no-wait"))):
     check("W1-40 missing estimate refuses before any worker %s" % bool(extra),rc==2 and "--expect-usd is required" in err and record.read_bytes()==before)
 help_rc,help_out,help_err=call(["spawn","--help"])
 check("W1-41 help names required estimate and advisory",help_rc==0 and "REQUIRED: the head's own" in help_out and "factor-3" in help_out)
-skill=script.with_name("SKILL.md").read_text()
-active=skill.split("**Budget guard",1)[1].split("**History",1)[0]
+# plan T (30 November 2026): the budget guard's lines moved to reference/cost.md, read after §2a's own text
+# (named apart from this block's `cost`, the routing fixture spawn() passes: a shadowed `cost` broke W1-42 on 1 December)
+skill_core=script.with_name("SKILL.md").read_text()
+skill_cost=(script.parent/"reference"/"cost.md").read_text()
+skill=skill_core+"\n"+skill_cost
+active=skill_core.split("**Budget guard",1)[1].split("\n## 2b",1)[0]+"\n"+skill_cost
 check("W3-01 current skill states estimate rule and median advisory", "2026-09-15" in active
       and "base is 5 × the estimate" in active and "above 3 × the median" in active
       and "without figures" in active and "optional" not in active.split("**Resume",1)[0])
@@ -5207,13 +5286,91 @@ for value in (float("nan"),float("inf")):
     rc,out,err=spawn(extra=("--lane","InvalidMedian","--routing",bad_path))
     check("W1-43 non-finite median %s is a broken premise" % value,rc==2 and "usual_usd" in err and record.read_bytes()==before)
 # Ship-safe property of the newly defined helpers and current skill rule, with planted controls.
-import inspect
-shipping='\n'.join(inspect.getsource(getattr(lane,name)) for name in
-                   ("require_estimate","estimate_advisory","hard_base","cost_caps","pass_report_path"))+active
+# W-SHIP reads the text as it ships (known-issues [2026-12-02 11:54 f]: a run id inside a vault-local
+# block of section 2a refused an install). The export strips every vault-local block from each shipped
+# file before anything leaves the vault (export_template.sh, its `strip_vault_local.py --in-place`
+# call), so the leg runs that same strip, strip_text in export-template/strip_vault_local.py, on each
+# whole file before it cuts and searches. A marker the strip refuses (nested, unmatched, split across
+# lines) fails the leg, as it stops the export; a missing strip script is a broken premise, never clean.
+import ast
+strip_path=script.parent.parent / "export-template" / "strip_vault_local.py"
+strip=None
+if strip_path.is_file():
+    strip_spec=importlib.util.spec_from_file_location("export_strip",strip_path)
+    strip=importlib.util.module_from_spec(strip_spec);strip_spec.loader.exec_module(strip)
+else:
+    print("W-SHIP premise: no export strip at %s" % strip_path)
+def shipped(name,text,quiet=False):
+    """`text` as the export ships a file called `name`, or None where the strip cannot act on it."""
+    if strip is None:
+        return None
+    try:
+        return strip.strip_text(name,text)
+    except strip.Broken as err:
+        if not quiet:
+            print("W-SHIP the export's strip refuses: %s" % err)
+        return None
+def ship_cut(core,cost,quiet=False):
+    """The leg's cut of the delegate skill, made from what ships; None where it cannot be made."""
+    core,cost=shipped("SKILL.md",core,quiet),shipped("cost.md",cost,quiet)
+    if core is None or cost is None or "**Budget guard" not in core:
+        return None
+    return core.split("**Budget guard",1)[1].split("\n## 2b",1)[0]+"\n"+cost
+# The helpers are cut from lane.py as it ships: the whole file stripped once, as the export strips it,
+# then each function's lines, decorators included, taken from the stripped text. A strip of each
+# function's own source would read a block that crosses a function boundary as unmatched (the review's
+# finding F3 on this build, 7 December 2026); W-SHIP-P6 plants one.
+def ship_defs(name,text,wanted,quiet=False):
+    """Each function named in `wanted` as it ships in the file `name`, cut from the whole stripped
+    text; None for one the shipped file lacks, and for all where the strip refuses or the result does not parse."""
+    text=shipped(name,text,quiet)
+    try:
+        tree=ast.parse(text) if text is not None else None
+    except SyntaxError as err:
+        print("W-SHIP the stripped %s does not parse: %s" % (name,err))
+        tree=None
+    if tree is None:
+        return [None]*len(wanted)
+    lines=text.splitlines(True)
+    found={node.name:node for node in tree.body if isinstance(node,(ast.FunctionDef,ast.AsyncFunctionDef))}
+    return ["".join(lines[min([d.lineno for d in found[want].decorator_list]+[found[want].lineno])-1:found[want].end_lineno])
+            if want in found else None for want in wanted]
+helpers=ship_defs(script.name,script.read_text(encoding="utf-8"),
+                  ("require_estimate","estimate_advisory","hard_base","cost_caps","pass_report_path"))
+cut=ship_cut(skill_core,skill_cost)
+shipping='\n'.join(text or "" for text in helpers)+(cut or "")
 private=re.compile(r'/(?:Users|home)/[^/\s<>]+|run-\d{8}|\[\[')
 plants=['/'+'Users'+'/fixture/file','run-'+'20000101-fixture','['+'[fixture]]']
 check("W-SHIP added helpers and active budget text carry no private literals",not private.search(shipping)
-      and all(private.search(plant) for plant in plants))
+      and all(private.search(plant) for plant in plants) and cut is not None and None not in helpers)
+# Its planted cases: fixture text in the cut's shape, both marker forms (a block alone on its lines,
+# and an inline block, the form of 2 December), the markers built so this file carries none whole.
+mark_b,mark_e="<!-- vault-local:"+"begin -->","<!-- vault-local:"+"end -->"
+fixture_core=("## 2a\n**Budget guard — fixture.** A rule"+mark_b+" (measured on "+plants[1]+")"+mark_e+".\n"
+              +mark_b+"\nA locator: "+plants[1]+".\n"+mark_e+"\n## 2b\n")
+inside=ship_cut(fixture_core,"cost fixture\n")
+outside=ship_cut(fixture_core.replace("A rule","A rule ("+plants[1]+")",1),"cost fixture\n")
+in_cost=ship_cut("## 2a\n**Budget guard.**\n## 2b\n","cost"+mark_b+" "+plants[0]+mark_e+" fixture\n")
+broken=ship_cut("## 2a\n**Budget guard.**"+mark_b+" "+plants[1]+"\n## 2b\n","cost fixture\n",quiet=True)
+check("W-SHIP-P1 a run id inside a vault-local block of the cut, inline or alone on its lines, ships nothing and passes",
+      inside is not None and not private.search(inside) and "A rule.\n" in inside)
+check("W-SHIP-P2 a run id outside the block still fails",outside is not None and bool(private.search(outside)))
+check("W-SHIP-P3 a home path inside a vault-local block of reference/cost.md passes",
+      in_cost is not None and not private.search(in_cost) and "cost fixture" in in_cost)
+check("W-SHIP-P4 a marker the export's strip refuses fails the leg rather than reading clean",broken is None)
+check("W-SHIP-P5 control: the raw cut, as the leg read it before 7 December 2026, flags the run id inside the block",
+      bool(private.search(fixture_core.split("**Budget guard",1)[1].split("\n## 2b",1)[0])))
+code_b,code_e="    # "+mark_b,"    # "+mark_e
+fixture_py=("def first():\n    value = 1\n"+code_b+"\n    value = local_offset(value)\n\n\n"
+            "def local_offset(value):\n    return value + 1  # "+plants[1]+"\n"+code_e+"\n    return value\n\n\n"
+            "def second():\n    return 2\n")
+crossing=ship_defs("fixture.py",fixture_py,("first","second"))
+fixture_lines=fixture_py.splitlines(True)
+alone=[shipped("fixture.py","".join(fixture_lines[node.lineno-1:node.end_lineno]),quiet=True)
+       for node in ast.parse(fixture_py).body if node.name in ("first","local_offset")]
+check("W-SHIP-P6 a vault-local block crossing a function boundary ships stripped: functions cut from the whole stripped file pass, where a strip of each function's own source refuses both halves (the control)",
+      crossing==["def first():\n    value = 1\n    return value\n","def second():\n    return 2\n"]
+      and not private.search("".join(crossing)) and bool(private.search(fixture_py)) and alone==[None,None])
 print("CHECKS %d" % checks)
 ESTIMATE_SUITE_END
 ESTRC=$?
@@ -5568,7 +5725,8 @@ O=$(adv cold-budget.jsonl); case $O in "advise: restart · "*"budget"*) ok "advi
 O=$(adv refusal.jsonl); case $O in "advise: family-fallback · "*) ok "advise: a refusal takes the family fallback, never a resume";; *) no "advise refusal  [$O]";; esac
 O=$(adv noclose.jsonl); case $O in "advise: unknown · "*"no lane-closed"*) ok "advise: a lane with no close reads unknown, never a guess (premise failure)";; *) no "advise no close  [$O]";; esac
 # WS-A · the retry rule advise names (2026-10-11): a stall, deadline, budget or max-turns close follows
-# the skill's "Progress-judged retries"; error, spawn-failed and killed keep its one fresh re-spawn.
+# the skill's "Progress-judged retries"; error, spawn-failed and killed get its one fresh re-spawn by default and
+# each further one only with a fix for a new, clear cause (BW48, 1 December 2026; the old count of one is retired).
 # The verdict word stays `restart`; the old "re-spawned once" wording must be gone from every line.
 WSA=""; for c in stall deadline max-turns; do
   O=$(adv "$c.jsonl")
@@ -5584,10 +5742,11 @@ case $O in "advise: restart · exit budget "*"\"Progress-judged retries\""*"resu
   *) no "WS-A2 the budget line  [$O]" ;; esac
 WSA=""; for c in error spawn-failed killed; do
   O=$(adv "$c.jsonl")
-  case $O in "advise: restart · exit $c "*"other failures: one fresh re-spawn"*"a second failure returns the step to the head"*) ;; *) WSA="$WSA $c:no-rule" ;; esac
+  case $O in "advise: restart · exit $c "*"other failures: by default one fresh re-spawn"*"each further one only with a fix for a new, clear cause"*"otherwise the step returns to the head"*) ;; *) WSA="$WSA $c:no-rule" ;; esac
+  case $O in *"a second failure returns the step to the head"*) WSA="$WSA $c:retired-count" ;; esac
   case $O in *"Progress-judged"*|*"re-spawned once"*) WSA="$WSA $c:wrong-rule" ;; esac
 done
-[ -z "$WSA" ] && ok "WS-A3 advise on an error, spawn-failed or killed close says restart and keeps the skill's rule for other failures: one fresh re-spawn, a second failure returning the step to the head (the control for WS-A1: these lines never name the progress rule)" \
+[ -z "$WSA" ] && ok "WS-A3 advise on an error, spawn-failed or killed close says restart and states the skill's rule for other failures: one fresh re-spawn by default, each further one only with a fix for a new, clear cause, else the step returns to the head, and no longer the retired count of one (BW48; the control for WS-A1: these lines never name the progress rule)" \
   || no "WS-A3 the other-failure classes  [$WSA: $(adv error.jsonl)]"
 # ADV-S1/S2 (register 2026-11-14 15:58): a cut helper's progress-only report counted as work on
 # disk by its size alone, so advise said restart where a resume would have saved the whole task.
@@ -6005,6 +6164,10 @@ else no "NP-A11 the docstring usage line  [$DOCUSAGE]"; fi
 txtx(){ if grep -qxF -- "$2" "$HERE/$1"; then ok "text $3"; else no "text $3  [line absent from $1]"; fi; }
 txts(){ if grep -qF -- "$2" "$HERE/$1"; then ok "text $3"; else no "text $3  [clause absent from $1]"; fi; }
 gone(){ if grep -qF -- "$2" "$HERE/$1"; then no "text $3  [retired wording still in $1]"; else ok "text $3"; fi; }
+# Plan T (30 November 2026): the skill is its core and seven reference files, so a retired wording must
+# be absent from all eight; fewer than eight read is a broken premise, never a clean result.
+gone_skill(){ gs_n=0; for gs_f in "$HERE/SKILL.md" "$HERE"/reference/*.md; do [ -f "$gs_f" ] || continue; gs_n=$((gs_n + 1)); if grep -qF -- "$1" "$gs_f"; then no "text $2  [retired wording still in ${gs_f#"$HERE"/}]"; return 0; fi; done; if [ "$gs_n" -lt 8 ]; then no "text $2  [premise: $gs_n of the skill's 8 files read]"; else ok "text $2"; fi; }
+gone_skill 'Other failures keep one fresh re-spawn with a changed brief' 'retired (BW48, 1 December 2026): a fixed count of one fresh re-spawn for other failures'
 txtx templates/brief-generic.md 'REGISTRIES' 'control: the whole-line form hits a heading a template carries'
 if grep -qF -- 'kifix-text-nonce-5417' "$HERE/templates/brief-generic.md"; then no "text control: the fixed-string grep cannot report absence"
 else ok "text control: a nonce no shipped file carries reads absent, so every leg below can fail"; fi
@@ -6012,90 +6175,90 @@ else ok "text control: a nonce no shipped file carries reads absent, so every le
 # Every line the text pass changed in SKILL.md is grepped as a fixed string: the whole line (-x), or the changed
 # clause of a long table row; retired wordings must be absent; the properties the folds key on close the block.
 txtx SKILL.md '## 4 · During the run' 'control: the whole-line form hits a heading SKILL.md carries'
-txtx SKILL.md '**Codex lanes.** `codex-lane.py` runs an installed Codex CLI and writes the same run-record events as `lane.py`. The executable must be available and authenticated before use. Choose a model and effort that the installed CLI and backend support; the wrapper'\''s accepted effort list does not enable backend capabilities. The wrapper uses the class definition and lane core already shipped with the framework and checks the brief'\''s controls before starting.' 'SKILL.md Codex lanes ¶1: an installed, authenticated CLI; the wrapper'\''s effort list enables nothing'
-txtx SKILL.md 'Spawn with `python3 .claude/skills/delegate/codex-lane.py spawn --run <run> --lane <lane> --class <class> --brief <file> --cwd <directory> --reason "(a–d) <reason>" --choice-reason "<model and effort reason>" --delegation <single|multi> --delegation-src <head|owner> --model <model> --effort <effort>`. Add only authorised write, staging, search and network grants; a lane given shell network (`--network`, with `--write`) names its hosts in the brief with `HOST+:`, and only those reach it, as `LLM_WIKI_LANE_NETWORK` for the tools that read it (DW-20261024-2; the declaration grammar under §4 below). Use `watch --run <run> --lane <lane>` to wait for the latest pass; the wait is bounded: after about 570 s by default it returns `still-running` (exit 8), which is not a close, and `--max-wait-s 0` waits without bound. `resume` carries the recorded model, effort, configuration, shell network with its hosts, and delegation pair unless overridden (a resume adds neither network nor a host the lane-open lacks): with neither `--delegation` nor `--delegation-src` it takes the lane-open'\''s regime and source together and records them on `lane-resumed`, and an override names both flags; `resume --stage-from <directory>` refreshes an existing staged copy in place. Detached operation uses `--detach --no-wait`, which returns 0 only once the worker has written this call'\''s own `lane-open` or `lane-resumed`; exit 4 means unconfirmed, the worker left running. Without `--no-wait` the caller stays in the foreground watching the worker, and stopping that caller'\''s task with `TaskStop` has ended its worker too.' 'SKILL.md Codex lanes ¶2: the spawn form, the grants, the bounded watch (F10), resume with the carried delegation pair (F9), the stage refresh and the acknowledged detach (F8)'
-txtx SKILL.md 'Codex choices are explicit and are not resolved by the Claude throttle. Which model takes which work, and where reviewing seats sit, is the routing table'\''s (the `rules` block at the top of `routing.json`, with the user'\''s own rows from `.claude/routing.local.json` appended where that file exists). The critic, planner, reflector and writer class metadata describe their Codex halves. A reflector is read-only, accepts `gpt-6-astra` at `xhigh` or `max` with `max` as its anchor, and uses the same output gate and controls as its Claude counterpart. Record the reason for each pick. The sandbox controls writes; the wrapper records reads as unrestricted. Exclude sibling reports when staging a blind review. Usage recorded as `codex-plan` is unpriced, not zero cost. Consult the wrapper'\''s `--help` for options and exit classes.' 'SKILL.md Codex lanes ¶3: explicit Codex choices and the reflector'\''s Codex range'
-gone SKILL.md 'Astra is the pick for open work' 'retired (owner ruling 2026-10-23): Astra as the pick for open work'
-txts SKILL.md '`resume` carries the recorded model, effort, configuration, shell network with its hosts, and delegation pair unless overridden' 'SKILL.md Codex lanes: resume carries the lane-open picks and the delegation pair forward (F9)'
-gone SKILL.md '`resume` carries the recorded model, effort and configuration unless overridden;' 'retired (F9): a Codex resume text that named no delegation pair'
-gone SKILL.md '(dated carve-out, 2026-09-09' 'retired (v0.9.6 sweep): the dated carve-out heading of the Codex section'
-txtx SKILL.md 'genuinely no lanes says so with `--expect-lanes 0`, and a `--spawn-record` holding no `lane-open`' 'SKILL.md:524'
-txtx SKILL.md 'event says it for a run before its first lane (the head is metered alone and the billed line reads' 'SKILL.md:525'
-txtx SKILL.md '`lanes 0`, under either lane mode; 2026-09-13). In-session lane transcripts live under' 'SKILL.md:526'
-gone SKILL.md '(`.claude/agent-memory-local/memory-hunter/`) is that lane' 'retired (memory trial, 2026-11-04): the memory directory as a writable surface'
-gone SKILL.md 'own real directory, which `lane.py init` fills from the vault' 'retired (memory trial, 2026-11-04): the sync at init'
-gone SKILL.md 'copy and each `lane-closed` syncs back' 'retired (memory trial, 2026-11-04): the sync at the close'
-gone SKILL.md 'MEMORY.md content is reviewed at each close-out' 'retired (memory trial, 2026-11-04): the close-out review'
+txtx reference/codex.md '**Codex lanes.** `codex-lane.py` runs an installed Codex CLI and writes the same run-record events as `lane.py`. The executable must be available and authenticated before use. Choose a model and effort that the installed CLI and backend support; the wrapper'\''s accepted effort list does not enable backend capabilities. The wrapper uses the class definition and lane core already shipped with the framework and checks the brief'\''s controls before starting.' 'SKILL.md Codex lanes ¶1: an installed, authenticated CLI; the wrapper'\''s effort list enables nothing'
+txtx reference/codex.md 'Spawn with `python3 .claude/skills/delegate/codex-lane.py spawn --run <run> --lane <lane> --class <class> --brief <file> --cwd <directory> --reason "(a–d) <reason>" --choice-reason "<model and effort reason>" --delegation <single|multi> --delegation-src <head|owner> --model <model> --effort <effort>`. Add only authorised write, staging, search and network grants; a lane given shell network (`--network`, with `--write`) names its hosts in the brief with `HOST+:`, and only those reach it, as `LLM_WIKI_LANE_NETWORK` for the tools that read it (DW-20261024-2; the declaration grammar in `reference/controls.md`). Use `watch --run <run> --lane <lane>` to wait for the latest pass; the wait is bounded: after about 570 s by default it returns `still-running` (exit 8), which is not a close, and `--max-wait-s 0` waits without bound. `resume` carries the recorded model, effort, configuration, shell network with its hosts, and delegation pair unless overridden (a resume adds neither network nor a host the lane-open lacks): with neither `--delegation` nor `--delegation-src` it takes the lane-open'\''s regime and source together and records them on `lane-resumed`, and an override names both flags; `resume --stage-from <directory>` refreshes an existing staged copy in place. Detached operation uses `--detach --no-wait`, which returns 0 only once the worker has written this call'\''s own `lane-open` or `lane-resumed`; exit 4 means unconfirmed, the worker left running. Without `--no-wait` the caller stays in the foreground watching the worker, and stopping that caller'\''s task with `TaskStop` has ended its worker too.' 'SKILL.md Codex lanes ¶2: the spawn form, the grants, the bounded watch (F10), resume with the carried delegation pair (F9), the stage refresh and the acknowledged detach (F8)'
+txtx reference/codex.md 'Codex choices are explicit and are not resolved by the Claude throttle. Which model takes which work, and where reviewing seats sit, is the routing table'\''s (the `rules` block at the top of `routing.json`, with the user'\''s own rows from `.claude/routing.local.json` appended where that file exists). The critic, planner, reflector and writer class metadata describe their Codex halves. A reflector is read-only, accepts `gpt-6-astra` at `xhigh` or `max` with `max` as its anchor, and uses the same output gate and controls as its Claude counterpart. Record the reason for each pick. The sandbox controls writes; the wrapper records reads as unrestricted. Exclude sibling reports when staging a blind review. Usage recorded as `codex-plan` is unpriced, not zero cost. Consult the wrapper'\''s `--help` for options and exit classes.' 'SKILL.md Codex lanes ¶3: explicit Codex choices and the reflector'\''s Codex range'
+gone_skill 'Astra is the pick for open work' 'retired (owner ruling 2026-10-23): Astra as the pick for open work'
+txts reference/codex.md '`resume` carries the recorded model, effort, configuration, shell network with its hosts, and delegation pair unless overridden' 'SKILL.md Codex lanes: resume carries the lane-open picks and the delegation pair forward (F9)'
+gone_skill '`resume` carries the recorded model, effort and configuration unless overridden;' 'retired (F9): a Codex resume text that named no delegation pair'
+gone_skill '(dated carve-out, 2026-09-09' 'retired (v0.9.6 sweep): the dated carve-out heading of the Codex section'
+txtx reference/cost.md 'genuinely no lanes says so with `--expect-lanes 0`, and a `--spawn-record` holding no `lane-open`' 'SKILL.md:524'
+txtx reference/cost.md 'event says it for a run before its first lane (the head is metered alone and the billed line reads' 'SKILL.md:525'
+txtx reference/cost.md '`lanes 0`, under either lane mode; 2026-09-13). In-session lane transcripts live under' 'SKILL.md:526'
+gone_skill '(`.claude/agent-memory-local/memory-hunter/`) is that lane' 'retired (memory trial, 2026-11-04): the memory directory as a writable surface'
+gone_skill 'own real directory, which `lane.py init` fills from the vault' 'retired (memory trial, 2026-11-04): the sync at init'
+gone_skill 'copy and each `lane-closed` syncs back' 'retired (memory trial, 2026-11-04): the sync at the close'
+gone_skill 'MEMORY.md content is reviewed at each close-out' 'retired (memory trial, 2026-11-04): the close-out review'
 txtx SKILL.md '  on a fresh machine) holds the lane-side settings with the Bash fence, the skill slices and the' 'SKILL.md:602'
 txtx SKILL.md '  `contract/` slices — and no `CLAUDE.md`.' 'SKILL.md:603'
-txts SKILL.md 'a harness permission prompt a headless head never sees (known-issues 2026-09-07' 'SKILL.md:807'
-txtx SKILL.md 'record writes every spawn line with the run'\''s regime and its source (`--delegation multi --delegation-src owner`' 'SKILL.md:808'
-txtx SKILL.md 'for a run the owner opened `multi`), and its hand-off seed'\''s `## Trace` section holds the five-column table' 'SKILL.md:809'
-txtx SKILL.md '`boundary` appends to (Time · Item · Decision and its rule · Billed line · Waste so far). A seed pid' 'SKILL.md:810'
-txtx SKILL.md '(`run-open --pid`, `successor --pid`) names a process that exits within seconds, such as the shell a single command' 'SKILL.md:811'
-txtx SKILL.md 'runs in, never a long-lived launcher script, whose `$$` stays the script'\''s own pid inside its subshells:' 'SKILL.md:812'
-txtx SKILL.md '`run-open --session-kind seed` records no pid unless `--pid` is given, the starter does not wait on a seed with no' 'SKILL.md:813'
-txtx SKILL.md 'pid, and `successor` refuses a `--pid` that is the caller'\''s own ancestor older than 60 s (set by judgement, unmeasured).' 'SKILL.md:814'
-txtx SKILL.md 'A night watch treats a dead head pid as a death only once a `head-successor` or `head-resumed` event' 'SKILL.md:815'
-txtx SKILL.md 'older than 300 s (a night watch'\''s value, set by judgement, unmeasured) is in the record, since' 'SKILL.md:816'
-txtx SKILL.md 'no live head is the normal state before the first head start. A launcher that arms a `Monitor` on the run record' 'SKILL.md:817'
-txtx SKILL.md 'records it (`handsoff.py ledger --run R --observation "watcher: <session id> · <task ids>"`), and before it leaves' 'SKILL.md:818'
-txtx SKILL.md 'the conversation its hand-off reply names those monitors and stops them with `TaskStop`: a monitor belongs to the' 'SKILL.md:819'
-txtx SKILL.md 'conversation that armed it and keeps firing there after the run passes to another session. The head'\''s brief' 'SKILL.md:820'
-txtx SKILL.md 'A hands-off head reads the run'\''s decisions file, where the run has one, at every gate, before' 'SKILL.md:828'
-txtx SKILL.md 'every spawn of any class and before the close, and names it to `gate` and `close` with `--decisions-file <path>`. A relayed' 'SKILL.md:829'
-txtx SKILL.md '`AUTHOR` observation in the run record is the signal to read the file at once. One beyond the furthest point any gate or ack has read' 'SKILL.md:830'
-txtx SKILL.md 'holds `gate` and `close` (exit 6) until the head passes `--ack <line>`, which the record keeps as an `ack:`' 'SKILL.md:831'
-txtx SKILL.md 'observation. A head that arms, disarms or re-arms a run inside a turn says so in that reply: the' 'SKILL.md:832'
-txtx SKILL.md 'status line is composed when the turn starts and cannot show it.' 'SKILL.md:833'
+txts reference/handsoff.md 'a harness permission prompt a headless head never sees (known-issues 2026-09-07' 'SKILL.md:807'
+txtx reference/handsoff.md 'record writes every spawn line with the run'\''s regime and its source (`--delegation multi --delegation-src owner`' 'SKILL.md:808'
+txtx reference/handsoff.md 'for a run the owner opened `multi`), and its hand-off seed'\''s `## Trace` section holds the five-column table' 'SKILL.md:809'
+txtx reference/handsoff.md '`boundary` appends to (Time · Item · Decision and its rule · Billed line · Waste so far). A seed pid' 'SKILL.md:810'
+txtx reference/handsoff.md '(`run-open --pid`, `successor --pid`) names a process that exits within seconds, such as the shell a single command' 'SKILL.md:811'
+txtx reference/handsoff.md 'runs in, never a long-lived launcher script, whose `$$` stays the script'\''s own pid inside its subshells:' 'SKILL.md:812'
+txtx reference/handsoff.md '`run-open --session-kind seed` records no pid unless `--pid` is given, the starter does not wait on a seed with no' 'SKILL.md:813'
+txtx reference/handsoff.md 'pid, and `successor` refuses a `--pid` that is the caller'\''s own ancestor older than 60 s (set by judgement, unmeasured).' 'SKILL.md:814'
+txtx reference/handsoff.md 'A night watch treats a dead head pid as a death only once a `head-successor` or `head-resumed` event' 'SKILL.md:815'
+txtx reference/handsoff.md 'older than 300 s (a night watch'\''s value, set by judgement, unmeasured) is in the record, since' 'SKILL.md:816'
+txtx reference/handsoff.md 'no live head is the normal state before the first head start. A launcher that arms a `Monitor` on the run record' 'SKILL.md:817'
+txtx reference/handsoff.md 'records it (`handsoff.py ledger --run R --observation "watcher: <session id> · <task ids>"`), and before it leaves' 'SKILL.md:818'
+txtx reference/handsoff.md 'the conversation its hand-off reply names those monitors and stops them with `TaskStop`: a monitor belongs to the' 'SKILL.md:819'
+txtx reference/handsoff.md 'conversation that armed it and keeps firing there after the run passes to another session. The head'\''s brief' 'SKILL.md:820'
+txtx reference/handsoff.md 'A hands-off head reads the run'\''s decisions file, where the run has one, at every gate, before' 'SKILL.md:828'
+txtx reference/handsoff.md 'every spawn of any class and before the close, and names it to `gate` and `close` with `--decisions-file <path>`. A relayed' 'SKILL.md:829'
+txtx reference/handsoff.md '`AUTHOR` observation in the run record is the signal to read the file at once. One beyond the furthest point any gate or ack has read' 'SKILL.md:830'
+txtx reference/handsoff.md 'holds `gate` and `close` (exit 6) until the head passes `--ack <line>`, which the record keeps as an `ack:`' 'SKILL.md:831'
+txtx reference/handsoff.md 'observation. A head that arms, disarms or re-arms a run inside a turn says so in that reply: the' 'SKILL.md:832'
+txtx reference/handsoff.md 'status line is composed when the turn starts and cannot show it.' 'SKILL.md:833'
 txtx SKILL.md 'A pack names its items' 'SKILL.md:834'
 txtx SKILL.md 'owner 2026-09-07): the console'\''s parser reads that shape and the older bare-name shape (`item2 N137-INSTALL —`).' 'SKILL.md:836'
 txtx SKILL.md 'That grammar is for the pack'\''s item lines only: the gate and boundary events carry the bare `item<k>`' 'SKILL.md:837'
 txtx SKILL.md '(`gate --to item2`, never the item line'\''s long name). The head runs `gate` and `boundary` unpiped, or reads' 'SKILL.md:838'
 txtx SKILL.md '`$pipestatus` in the same shell (`PIPESTATUS` in bash): their exit codes are control flow, and a pipeline'\''s `$?` is' 'SKILL.md:839'
 txtx SKILL.md 'its last stage'\''s, so `gate … | tail -3; echo $?` reads a refusal as an allow. A lane closed `limit` or `network` is resumed from its transcript (`lane.py resume`, the cache window waived) unless its transcript is gone or unparseable (D29), or `lane.py advise` counsels a restart from the partial output because the cache is cold and the lane'\''s work is already on disk (2026-09-14). A network close waits for the provider to answer and follows the drop backoff and two-in-a-row no-work rule in §1; the head applies that rule to helper resumes, with unreadable progress counting as neither;' 'SKILL.md: a lane closed limit or network is resumed from its transcript, on one line (fix (c) path A)'
-gone SKILL.md 'A lane closed `limit` is resumed from' 'SKILL.md: the limit-only resume wording is retired (fix (c) path A)'
-txtx SKILL.md 'written before the act with `handsoff.py decision --run R --phase P --what … --grant …`, which writes the event and a findings-ledger row in one call (2026-09-13). The reflect skill'\''s Step 2b reads both, so a run without them carries no' 'SKILL.md:854'
-txtx SKILL.md 'argument naming a clock time (a two-digit `HH:MM` or `HH:Mx`; a meter'\''s model count such as' 'SKILL.md:862'
-txtx SKILL.md '`claude-opus-5:88` is not one, 2026-09-13) whose hour disagrees with the clock'\''s earns one stderr' 'SKILL.md:863'
-txtx SKILL.md 'line per token (`clock: the note names 21:3x, the clock reads 01:48`) and the write proceeds — a' 'SKILL.md:864'
-txtx SKILL.md 'note may cite a past event — so a head reading such a line checks the stamp it just wrote rather' 'SKILL.md:865'
-txtx SKILL.md 'than re-running the verb. `log-append` also prints one `payload:` line for each argument carrying an' 'SKILL.md:866'
-txtx SKILL.md 'odd number of backticks or the text `command not found`, the traces a double-quoted shell argument' 'SKILL.md:867'
-txtx SKILL.md 'leaves when a backticked token ran as a command (2026-09-13); the write proceeds, and a clean loss' 'SKILL.md:868'
-txtx SKILL.md 'leaves no trace, so the quoting stays the caller'\''s discipline. `--dry-run` shows the stamp and' 'SKILL.md:869'
-txtx SKILL.md 'prints the same warnings.' 'SKILL.md:870'
-txts SKILL.md 'never resumed. `lane.py resume` takes `--detach --no-wait` like spawn: a hands-off head resumes that way and waits with `lane.py watch`, re-issued after each `still-running` (about 570 s by default, not a close) or armed with `--max-wait-s 0`; the foreground form is for an attended head' 'SKILL.md:929 clause 1 (the watch bound stated, F10)'
-txts SKILL.md 'the 80 % mark decides only where no figure exists) `handsoff.py gate --to item<k>` refuses (exit 4)' 'SKILL.md:933 clause 1'
-txts SKILL.md '2026-09-13: `grants` and `run-resume` carry every list a call does not name, so `--on-limit` or `--viewer` alone changes that key alone; 2026-10-10: `--add-grant` and `--add-write` add paths to the run'\''s lists, and any rewrite that would lose a path from either list is refused with the delta' 'SKILL.md:934 clause 1'
-txts SKILL.md '— a `--grants-file` override is refused, 2026-09-13)' 'SKILL.md:935 clause 1'
-txts SKILL.md 'Either way the resuming session first looks in the record for a `watcher:` observation: one naming another session means that session'\''s monitors may still be firing, so its first reply names them for stopping there.' 'SKILL.md:935 clause 2'
-txts SKILL.md '(`--detach --no-wait` for a hands-off head, which then waits with `lane.py watch`, re-issued after each `still-running` (about 570 s by default, not a close) or armed with `--max-wait-s 0`; the 55-minute cache window waived on a `limit` close' 'SKILL.md:935 clause 3 (the watch bound stated, F10)'
+gone_skill 'A lane closed `limit` is resumed from' 'SKILL.md: the limit-only resume wording is retired (fix (c) path A)'
+txtx reference/handsoff.md 'written before the act with `handsoff.py decision --run R --phase P --what … --grant …`, which writes the event and a findings-ledger row in one call (2026-09-13). The reflect skill'\''s Step 2b reads both, so a run without them carries no' 'SKILL.md:854'
+txtx reference/writes.md 'argument naming a clock time (a two-digit `HH:MM` or `HH:Mx`; a meter'\''s model count such as' 'SKILL.md:862'
+txtx reference/writes.md '`claude-opus-5:88` is not one, 2026-09-13) whose hour disagrees with the clock'\''s earns one stderr' 'SKILL.md:863'
+txtx reference/writes.md 'line per token (`clock: the note names 21:3x, the clock reads 01:48`) and the write proceeds — a' 'SKILL.md:864'
+txtx reference/writes.md 'note may cite a past event — so a head reading such a line checks the stamp it just wrote rather' 'SKILL.md:865'
+txtx reference/writes.md 'than re-running the verb. `log-append` also prints one `payload:` line for each argument carrying an' 'SKILL.md:866'
+txtx reference/writes.md 'odd number of backticks or the text `command not found`, the traces a double-quoted shell argument' 'SKILL.md:867'
+txtx reference/writes.md 'leaves when a backticked token ran as a command (2026-09-13); the write proceeds, and a clean loss' 'SKILL.md:868'
+txtx reference/writes.md 'leaves no trace, so the quoting stays the caller'\''s discipline. `--dry-run` shows the stamp and' 'SKILL.md:869'
+txtx reference/writes.md 'prints the same warnings.' 'SKILL.md:870'
+txts reference/break-continue.md '`lane.py resume` takes `--detach --no-wait` like spawn: a hands-off head resumes that way and waits with `lane.py watch`, re-issued after each `still-running` (about 570 s by default, not a close) or armed with `--max-wait-s 0`; the foreground form is for an attended head' 'SKILL.md:929 clause 1 (the watch bound stated, F10)'
+txts reference/break-continue.md 'the 80 % mark decides only where no figure exists) `handsoff.py gate --to item<k>` refuses (exit 4)' 'SKILL.md:933 clause 1'
+txts reference/break-continue.md '2026-09-13: `grants` and `run-resume` carry every list a call does not name, so `--on-limit` or `--viewer` alone changes that key alone; 2026-10-10: `--add-grant` and `--add-write` add paths to the run'\''s lists, and any rewrite that would lose a path from either list is refused with the delta' 'SKILL.md:934 clause 1'
+txts reference/break-continue.md '— a `--grants-file` override is refused, 2026-09-13)' 'SKILL.md:935 clause 1'
+txts reference/break-continue.md 'Either way the resuming session first looks in the record for a `watcher:` observation: one naming another session means that session'\''s monitors may still be firing, so its first reply names them for stopping there.' 'SKILL.md:935 clause 2'
+txts reference/break-continue.md '(`--detach --no-wait` for a hands-off head, which then waits with `lane.py watch`, re-issued after each `still-running` (about 570 s by default, not a close) or armed with `--max-wait-s 0`; the 55-minute cache window waived on a `limit` close' 'SKILL.md:935 clause 3 (the watch bound stated, F10)'
 # held 2026-09-10-1843 (vault-copy duty): installed on the owner's word, after item7
-txts SKILL.md 'A repository the run creates or clones is registered on `wiki/tools/Agent Project Store.md` in the run, and the close-out names the outputs the vault will hold, or says none with the reason.' 'held 2026-09-10-1843 SKILL.md:931 clause 1'
-txts SKILL.md 'the launcher rehearses every spawn command of its plan of record with `--dry-run` and without `--detach --no-wait`' 'SKILL.md launcher duty (2026-09-17): the rehearsal form the real parser reaches the controls with (the legs beside the CONTROL+ premises)'
-gone SKILL.md 'gate --to <item>' 'retired: gate --to <item> beside the long console grammar'
-gone SKILL.md '`resume` and `kill` as in `lane.py`.' 'retired (review): a Codex resume and kill exactly as in lane.py'
-gone SKILL.md 'is that lane'\''s sole writable surface;' 'retired (review): the memory directory with no headless home'
-gone SKILL.md 'argument naming a clock time whose hour disagrees' 'retired (review): any clock-shaped token warns'
-gone SKILL.md '`--on-limit resume` with `--grants-file` is refused' 'retired (review): only --on-limit resume with --grants-file refused'
-gone SKILL.md 'written before the act. The reflect skill' 'retired (review): a decision event with no writer named'
-gone SKILL.md 'once the wrapper carries it' 'retired (fold F1): a Codex wait tied to a wrapper that has not shipped'
-gone SKILL.md 'older than its grace window' 'retired (fold F5): a grace window with no value'
-gone SKILL.md 'gate --ack` is the acknowledgement' 'retired (fold F6): an acknowledgement named without the decisions-file flag'
+txts reference/break-continue.md 'A repository the run creates or clones is registered on `wiki/tools/Agent Project Store.md` in the run, and the close-out names the outputs the vault will hold, or says none with the reason.' 'held 2026-09-10-1843 SKILL.md:931 clause 1'
+txts reference/handsoff.md 'the launcher rehearses every spawn command of its plan of record with `--dry-run` and without `--detach --no-wait`' 'SKILL.md launcher duty (2026-09-17): the rehearsal form the real parser reaches the controls with (the legs beside the CONTROL+ premises)'
+gone_skill 'gate --to <item>' 'retired: gate --to <item> beside the long console grammar'
+gone_skill '`resume` and `kill` as in `lane.py`.' 'retired (review): a Codex resume and kill exactly as in lane.py'
+gone_skill 'is that lane'\''s sole writable surface;' 'retired (review): the memory directory with no headless home'
+gone_skill 'argument naming a clock time whose hour disagrees' 'retired (review): any clock-shaped token warns'
+gone_skill '`--on-limit resume` with `--grants-file` is refused' 'retired (review): only --on-limit resume with --grants-file refused'
+gone_skill 'written before the act. The reflect skill' 'retired (review): a decision event with no writer named'
+gone_skill 'once the wrapper carries it' 'retired (fold F1): a Codex wait tied to a wrapper that has not shipped'
+gone_skill 'older than its grace window' 'retired (fold F5): a grace window with no value'
+gone_skill 'gate --ack` is the acknowledgement' 'retired (fold F6): an acknowledgement named without the decisions-file flag'
 # The re-base of 2026-09-18: item 162's two §4 clauses and item 161's §4 held-lanes clause are
 # different rows of the same section, so a merge that dropped one would leave the other standing
 # and read as clean. Both changes are asserted here, together, with the wordings this fold retires.
-txts SKILL.md 'handsoff.py launch-check --run <run> --wait <s>' 'the re-base: §4 keeps the launch-check duty'
-txts SKILL.md 'since 2026-09-18: opened by `/usr/bin/open -g`' 'the re-base: §4 keeps the viewer sentence (the -g of 2026-09-22)'
-txts SKILL.md 'Held lanes (2026-09-17):' 'the re-base: §4 keeps the held-lanes clause'
-txts SKILL.md 'claim the lane'\''s session with an advisory lock (`fcntl.flock`' 'SKILL.md §4 names the advisory lock (review finding 2)'
-txts SKILL.md 'the acceptance reading is `handsoff.py hold-verdict --run R`' 'SKILL.md §4 names hold-verdict as the acceptance reading (review finding 4)'
-gone SKILL.md 'the closing meter'\''s rewrite causes are the acceptance reading' 'retired (review finding 4): the meter alone as the acceptance reading'
+txts reference/handsoff.md 'handsoff.py launch-check --run <run> --wait <s>' 'the re-base: §4 keeps the launch-check duty'
+txts reference/handsoff.md 'since 2026-09-18: opened by `/usr/bin/open -g`' 'the re-base: §4 keeps the viewer sentence (the -g of 2026-09-22)'
+txts reference/break-continue.md 'Held lanes (2026-09-17):' 'the re-base: §4 keeps the held-lanes clause'
+txts reference/break-continue.md 'claim the lane'\''s session with an advisory lock (`fcntl.flock`' 'SKILL.md §4 names the advisory lock (review finding 2)'
+txts reference/break-continue.md 'the acceptance reading is `handsoff.py hold-verdict --run R`' 'SKILL.md §4 names hold-verdict as the acceptance reading (review finding 4)'
+gone_skill 'the closing meter'\''s rewrite causes are the acceptance reading' 'retired (review finding 4): the meter alone as the acceptance reading'
 # folds F5 and F6, keyed on the properties: every SKILL.md sentence naming an age (older than) carries a number, a
 # unit and a derivation label; every sentence naming the decisions file names --decisions-file. Planted sentences
 # that break each property must fire and ones that keep it must not; a file with no such sentence is a broken premise.
-SENTCHK=$("$PY" - "$HERE/SKILL.md" <<'SENTENCE_PROPERTY_TERMINATOR'
+SENTCHK=$("$PY" - "$HERE/SKILL.md" "$HERE"/reference/*.md <<'SENTENCE_PROPERTY_TERMINATOR'
 import re, sys
 def sentences(text):
     return re.split(r'(?<=[.!?])\s+(?=[A-Z`(|*\[])', re.sub(r'\s+', ' ', text))
@@ -6111,7 +6274,10 @@ def f6(text):
     hits = [x for x in sentences(QUOTED.sub(' ', text)) if 'decisions file' in x.lower()]
     return len(hits), sum(1 for x in hits if '--decisions-file' not in x)
 try:
-    real = open(sys.argv[1], encoding='utf-8').read()
+    # plan T (30 November 2026): the core and its seven reference files, read as one text
+    real = '\n\n'.join(open(path, encoding='utf-8').read() for path in sys.argv[1:])
+    if len(sys.argv) < 9:
+        raise OSError('%d of the 8 skill files named' % (len(sys.argv) - 1))
 except OSError as e:
     print('PROBE FAILED: %s' % e)
     sys.exit(2)
@@ -6223,7 +6389,7 @@ WBQ=$(watchbound "$F/wb-quiet.md"); WBQRC=$?
 WBM=$(watchbound "$F/wb-missing.md"); WBMRC=$?
 WBL=$(watchbound "$F/wb-locked.md"); WBLRC=$?
 WBN=$(watchbound "$F/wb-none.md"); WBNRC=$?
-WBS=$(watchbound "$HERE/SKILL.md"); WBSRC=$?
+WBS=$(watchbound "$HERE/SKILL.md" "$HERE"/reference/*.md); WBSRC=$?   # plan T: the core and its reference files
 chmod 644 "$F/wb-locked.md"
 if [ "$WBFRC" = 1 ] && [ "$(printf '%s\n' "$WBF" | grep -c '^UNQUALIFIED ')" = 2 ] && printf '%s' "$WBF" | grep -q 'it blocks until the close\.'; then
   ok "F10-W01 the watch-bound check fires on a planted unqualified promise (codex-lane.py watch blocks until the close; a head waits with lane.py watch): 2 hits, exit 1"
@@ -6240,8 +6406,8 @@ if [ "$WBSRC" = 0 ] && printf '%s' "$WBS" | grep -qE '^checked ([6-9]|[1-9][0-9]
   ok "F10-W04 every description of lane.py watch and codex-lane.py watch in SKILL.md states the default bound, that still-running is not a close, and --max-wait-s 0 ($WBS; control: W01 fired on the same run)"
 else no "F10-W04 SKILL.md's watch descriptions  [exit $WBSRC: $WBS]"; fi
 # F10-W05 (review CR-ADD2, finding 6): the review's planted row, put where it put it, immediately before the bounded
-# context-band row of a copy of the real SKILL.md, must fire on its own, whatever the row beside it says.
-"$PY" - "$HERE/SKILL.md" "$F/wb-plant.md" <<'WB_PLANT_END'
+# context-band row of a copy of the real reference/break-continue.md (its home since plan T), must fire on its own, whatever the row beside it says.
+"$PY" - "$HERE/reference/break-continue.md" "$F/wb-plant.md" <<'WB_PLANT_END'   # plan T: the row's home since the trim
 import sys
 lines = open(sys.argv[1], encoding="utf-8").read().split("\n")
 at = [i for i, line in enumerate(lines) if line.startswith("| Hands-off head crossing a context band")]
@@ -6254,7 +6420,7 @@ WBPLRC=$?
 WBP=$(watchbound "$F/wb-plant.md"); WBPRC=$?
 if [ "$WBPLRC" = 0 ] && [ "$WBPRC" = 1 ] && [ "$(printf '%s\n' "$WBP" | grep -c '^UNQUALIFIED ')" = 1 ] \
    && printf '%s\n' "$WBP" | grep -qF "UNQUALIFIED $F/wb-plant.md: \`lane.py watch\` blocks until the close [missing 570, still-running, --max-wait-s 0]"; then
-  ok "F10-W05 (finding 6) the review's planted table row, immediately before the bounded context-band row of a copy of SKILL.md, fires on its own (exit 1, that cell alone unqualified), while every real description stays qualified"
+  ok "F10-W05 (finding 6) the review's planted table row, immediately before the bounded context-band row of a copy of the skill's reference/break-continue.md, fires on its own (exit 1, that cell alone unqualified), while every real description stays qualified"
 else no "F10-W05 the planted row beside a bounded one  [plant $WBPLRC, exit $WBPRC: $(printf '%s' "$WBP" | tr '\n' '|' | cut -c1-600)]"; fi
 # F10-W06 (finding 6, the skill's other real shapes): a table row whose bound sits in the next row, a bounded paragraph
 # hard-wrapped over two lines, and the promise made without a command name.
@@ -6284,9 +6450,9 @@ gone lane.py 'writes its lane-resumed a moment after it returns' 'retired (F8, f
 gone lane.py '110 s at most, with 70 s to spare' 'retired (F8, finding 7): the swap headroom that left out the console opener'
 gone codex-lane.py 'moment after it returns' 'retired (F8, finding 8): the same in codex-lane.py'\''s watch text'
 gone codex-lane.py 'block until the lane'\''s next close (the close after its' 'retired (F10, finding 8): the codex watch help without its bound'
-gone SKILL.md 'the worker left running, so the record is read before any re-spawn.' 'retired (F8, finding 2): an unconfirmed outcome whose re-spawn waited on the record alone'
+gone_skill 'the worker left running, so the record is read before any re-spawn.' 'retired (F8, finding 2): an unconfirmed outcome whose re-spawn waited on the record alone'
 txts lane.py 'each matched on the worker'\''s pid as' 'lane.py: both acknowledgements keyed on the worker'\''s pid (F8, finding 3)'
-txts SKILL.md 'nothing re-spawns it until that pid has exited and the record shows no line of the call' 'SKILL.md launcher duties: no re-spawn while the unconfirmed worker may still start the lane (F8, finding 2)'
+txts reference/handsoff.md 'nothing re-spawns it until that pid has exited and the record shows no line of the call' 'SKILL.md launcher duties: no re-spawn while the unconfirmed worker may still start the lane (F8, finding 2)'
 txts SKILL.md 're-issues the watch in the foreground until the lane returns closed (`lane.py watch` and `codex-lane.py watch` return `still-running`, exit 8 and not a close, after about 570 s by default, and wait without bound under `--max-wait-s 0`)' 'SKILL.md: the head'\''s re-issued watch states its bound (F10, finding 8)'
 # ------------------------------------------------- end: SKILL.md (item7) ---------
 txtx templates/brief-ingest-verify.md 'SCOPE (read-only apart from the scratch dir the file whitelist names)' 'templates/brief-ingest-verify.md:19'
@@ -6582,7 +6748,7 @@ b4wvault "$F/b4w-deny" 'disallowedTools: Edit, Write, NotebookEdit, Agent, SendM
 b4wspawn "$F/b4w-deny" W03
 B4W03=$(b4wrec W03)
 if [ "$RC" = 0 ] && [ "$B4WN" = 1 ] && printf '%s' "$B4WLINE" | grep -qF 'tools withheld: WebFetch — class `critic`' \
-   && printf '%s' "$B4WLINE" | grep -qF 'page fetches go through codex-lane.py --search' && ! printf '%s' "$B4WLINE" | grep -q 'Edit and Write' \
+   && printf '%s' "$B4WLINE" | grep -qF 'page fetches go to a lane of class `searcher`, or, for a job the routing table gives a GPT seat, through codex-lane.py --search' && ! printf '%s' "$B4WLINE" | grep -q 'Edit and Write' \
    && [ "$B4W03" = "[\"WebFetch\"] $B4WROWS" ] && [ "$B4WTOOLS" = 'Read,Grep,Glob,Bash,WebSearch' ]; then
   ok "B4W-03 a denylist definition that leaves the web tools (the vault critic's shape) gets WebSearch on --tools and names only WebFetch, with the page-fetch path, on the notice and the record"
 else no "B4W-03 the denylist leaving the web tools  [exit $RC, notice lines $B4WN, record $B4W03, --tools $B4WTOOLS: $(printf '%s' "$B4WOUT" | head -3 | tr '\n' '|')]"; fi
@@ -6706,7 +6872,7 @@ if [ "$WSDEFOK" = 1 ] && [ "$RC" = 0 ] && [ "$WS02SHAPE" = 1 ] && ! printf '%s' 
 else no "WS-02 the memory-hunter's web tools  [probe $WSDEFOK, exit $RC, $WS02, --tools $WSTOOLS, agent tools $WSAGENT, notice $WSLINE]"; fi
 if [ "$WSDEFOK" = 1 ] && [ "${WS01##* }" = 'withheld=WebFetch' ] && [ "$WS01N" = 1 ] \
    && printf '%s' "$WS01LINE" | grep -qF 'tools withheld: WebFetch — class `critic`' \
-   && printf '%s' "$WS01LINE" | grep -qF 'page fetches go through codex-lane.py --search' && ! printf '%s' "$WS01LINE" | grep -q 'WebSearch'; then
+   && printf '%s' "$WS01LINE" | grep -qF 'page fetches go to a lane of class `searcher`, or, for a job the routing table gives a GPT seat, through codex-lane.py --search' && ! printf '%s' "$WS01LINE" | grep -q 'WebSearch'; then
   ok "WS-03 the critic's lane-open records tools_withheld [\"WebFetch\"] and its notice names WebFetch alone with the page-fetch path, never WebSearch (the control: the probe read WebSearch and WebFetch as allowed by its definition)"
 else no "WS-03 the critic's withheld tools  [probe $WSDEFOK, $WS01, notice lines $WS01N: $WS01LINE]"; fi
 printf 'x\nWEB+: search: the latest published results for the method under review\n' > "$F/ws-search.md"
@@ -6756,18 +6922,485 @@ for text in ("search: x", "Search : x", "research: x", "search the web", "open t
     print("only %s %s" % (text.replace(" ", "_"), lane.web_search_only({"what": text})))
 print("withheld %s" % ",".join(lane.tools_withheld(["WebSearch", "WebFetch"], ["Read", "WebSearch"], [])))
 print("explicit %s" % ",".join(lane.tools_withheld(["WebSearch", "WebFetch"], ["Read"], [])))
-print("notice %s" % ("page fetches go through codex-lane.py --search" in lane.withheld_notice("critic", ["WebFetch"])))
-print("both %s" % ("web work goes through codex-lane.py --search" in lane.withheld_notice("critic", ["WebSearch", "WebFetch"])))
+print("notice %s" % ("page fetches go to a lane of class `searcher`, or, for a job the routing table gives a GPT seat, through codex-lane.py --search" in lane.withheld_notice("critic", ["WebFetch"])))
+print("both %s" % ("web work goes to a lane of class `searcher`, or, for a job the routing table gives a GPT seat, through codex-lane.py --search" in lane.withheld_notice("critic", ["WebSearch", "WebFetch"])))
+print("searchonly %s" % lane.withheld_notice("critic", ["WebSearch"]).endswith("; web work goes through codex-lane.py --search"))
 WS_UNIT_END
 )
 WSUMISS=""
 for want in 'on {"allow": ["WebSearch"]} ['"'"'WebSearch'"'"']' 'off null []' 'search None' 'blocked True' 'fetch True' \
             'only search:_x True' 'only Search_:_x True' 'only research:_x False' 'only search_the_web False' \
-            'only open_the_pages False' 'withheld WebFetch' 'explicit WebSearch,WebFetch' 'notice True' 'both True'; do
+            'only open_the_pages False' 'withheld WebFetch' 'explicit WebSearch,WebFetch' 'notice True' 'both True' \
+            'searchonly True'; do
   printf '%s\n' "$WSU" | grep -qxF -- "$want" || WSUMISS="$WSUMISS [$want]"
 done
 [ -z "$WSUMISS" ] && ok "WS-10 in process: the settings carry the WebSearch rule only when asked, WebSearch is admitted only for a class allowing it and WebFetch never, only a declaration opening search: is search-only, an explicit list without WebSearch withholds it, and the notice says page fetches when WebSearch is granted" \
   || no "WS-10 the helpers in process  [missing$WSUMISS: $(printf '%s' "$WSU" | tr '\n' '|' | cut -c1-400)]"
+
+# SR · the searcher, the one class whose lanes read pages (owner decision of 6 December 2026) ----
+# lane.py admits WebFetch only for a class WEB_FETCH_CLASSES names, whose definition allows it and
+# whose tool list holds it: a `WebFetch` allow rule and an `Agent(web-fetch)` deny rule in the
+# per-spawn settings. Every other class keeps it withheld as before, and a row, an overlay or
+# --tools naming it there refuses the spawn. The legs read the shipped table and the vault's own
+# definitions; the probe below names it when either has changed shape.
+SRT="$HERE/routing.json"
+SRDEF=$("$PY" - "$HERE" "$FXV/.claude/agents" "$SRT" <<'SR_DEFINITIONS_END'
+import json, os, sys
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+import lane
+rows = json.load(open(sys.argv[3], encoding="utf-8"))["classes"]
+def web(items):
+    return ",".join(t for t in items if t in lane.TOOLS_WEB) or "none"
+for cls in ("searcher", "builder", "critic", "writer"):
+    path = os.path.join(sys.argv[2], cls + ".md")
+    if not os.path.isfile(path) or cls not in rows:
+        print("%s:missing" % cls)
+        continue
+    with open(path, encoding="utf-8") as handle:
+        allowed = lane.definition_allows(handle.read())
+    print("%s:%s:%s" % (cls, web(allowed), web(rows[cls]["tools"])))
+SR_DEFINITIONS_END
+)
+SRDEFOK=0
+[ "$(printf '%s' "$SRDEF" | tr '\n' ' ')" = 'searcher:WebSearch,WebFetch:WebSearch,WebFetch builder:WebSearch,WebFetch:none critic:WebSearch,WebFetch:none writer:WebSearch,WebFetch:none' ] && SRDEFOK=1
+[ "$SRDEFOK" = 1 ] || echo "PROBE FAILED: the shipped table and the vault's searcher, builder, critic and writer definitions are not the shapes the SR legs assume ($SRDEF)"
+mkdir -p "$F/sr-work"
+srrec(){ # record -> the settings file's web allow and deny rules, settings_allow, the web tools, tools_withheld, web_fetch
+  "$PY" - "$1" <<'SR_RECORD_END'
+import json, sys
+rows = [json.loads(line) for line in open(sys.argv[1]) if line.strip()]
+opens = [r for r in rows if r.get("event") == "lane-open"]
+if len(opens) != 1:
+    print("PROBE FAILED: %d lane-open lines" % len(opens))
+    sys.exit(0)
+r = opens[0]
+try:
+    with open(r["settings"]) as handle:
+        perms = json.load(handle).get("permissions", {})
+except (OSError, ValueError, KeyError) as exc:
+    print("PROBE FAILED: the settings file is unreadable (%s)" % exc)
+    sys.exit(0)
+def web(items):
+    return ",".join(x for x in items if x.split("(")[0] in ("WebSearch", "WebFetch")) or "none"
+print("allow=%s deny=%s record=%s tools=%s withheld=%s web_fetch=%s" % (
+    web(perms.get("allow", [])), ",".join(perms.get("deny", [])) or "none",
+    web(r.get("settings_allow") or []), web(r.get("tools") or []),
+    ",".join(r["tools_withheld"]) if "tools_withheld" in r else "absent",
+    "yes" if r.get("web_fetch") else "no"))
+SR_RECORD_END
+}
+srrefused(){ # record, fragments... -> 0 when the last call exited 2, wrote no record and said every fragment; SRMISS names the gaps
+  SRREC="$1"; shift; SRMISS=""
+  for frag in "$@"; do printf '%s' "$WSOUT" | grep -qF -- "$frag" || SRMISS="$SRMISS [$frag]"; done
+  [ "$RC" = 2 ] || SRMISS="$SRMISS [exit $RC]"
+  [ ! -e "$SRREC" ] || SRMISS="$SRMISS [record written]"
+  [ -z "$SRMISS" ]
+}
+srwithheld(){ # -> SRBAD: one word per way the last dry run gave WebFetch, or missed the notice; empty when withheld as before
+  SRBAD=""
+  [ "$RC" = 0 ] || SRBAD="$SRBAD exit$RC"
+  printf '%s\n' "$WSOUT" | grep -q -- '--tools [^ ]*WebFetch' && SRBAD="$SRBAD tools"
+  printf '%s\n' "$WSOUT" | grep '^settings (' | grep -q 'WebFetch' && SRBAD="$SRBAD allow"
+  printf '%s\n' "$WSOUT" | grep -q '^settings deny:' && SRBAD="$SRBAD deny"
+  printf '%s\n' "$WSOUT" | grep -q '"web_fetch"' && SRBAD="$SRBAD record"
+  printf '%s' "$WSLINE" | grep -qF "tools withheld: WebFetch — class \`$1\`" || SRBAD="$SRBAD notice"
+}
+wsspawn SR01 searcher --routing "$SRT" --dry-run
+if [ "$SRDEFOK" = 1 ] && [ "$RC" = 0 ] && printf '%s' "$WSOUT" | grep -q -- '--tools Read,Grep,Glob,WebSearch,WebFetch ' \
+   && printf '%s' "$WSOUT" | grep -qF "allow ['WebSearch', 'WebFetch']" \
+   && printf '%s' "$WSOUT" | grep -qF "settings deny: ['Agent(web-fetch)']" \
+   && [ "$WSN" = 0 ] && [ ! -e "$F/rec-ws-SR01.jsonl" ]; then
+  ok "SR-01 a dry run of the searcher (the shipped row, the vault's definition) puts WebSearch and WebFetch on --tools, allows both and denies Agent(web-fetch) in the per-spawn settings, withholds nothing and writes no record"
+else no "SR-01 the searcher's dry run  [probe $SRDEFOK, exit $RC, notice lines $WSN: $(printf '%s' "$WSOUT" | grep -m4 -e '--tools' -e 'settings' -e 'withheld' -e 'PROBE' | cut -c1-160 | tr '\n' '|')]"; fi
+wsspawn SR02 searcher --routing "$SRT"
+SR02=$(srrec "$F/rec-ws-SR02.jsonl")
+if [ "$SRDEFOK" = 1 ] && [ "$RC" = 0 ] && [ "$WSN" = 0 ] \
+   && [ "$SR02" = 'allow=WebSearch,WebFetch deny=Agent(web-fetch) record=WebSearch,WebFetch tools=WebSearch,WebFetch withheld=absent web_fetch=yes' ] \
+   && [ "$WSTOOLS" = 'Read,Grep,Glob,WebSearch,WebFetch' ] && [ "$WSAGENT" = 'Read,Grep,Glob,WebSearch,WebFetch' ]; then
+  ok "SR-02 a searcher spawn: its settings file allows WebSearch and WebFetch and denies Agent(web-fetch), lane-open records both in settings_allow and tools, records web_fetch and no tools_withheld, and --tools and the thin definition carry WebFetch"
+else no "SR-02 the searcher's spawn  [probe $SRDEFOK, exit $RC, $SR02, --tools $WSTOOLS, agent tools $WSAGENT, notice $WSLINE]"; fi
+wsspawn SR03builder builder --routing "$SRT" --write "$F/sr-work" --dry-run; srwithheld builder; SR03B=$SRBAD
+wsspawn SR03critic critic --routing "$SRT" --grant "$F/granted" --dry-run; srwithheld critic; SR03C=$SRBAD
+wsspawn SR03writer writer --routing "$SRT" --write "$F/sr-work" --dry-run; srwithheld writer; SR03W=$SRBAD
+if [ "$SRDEFOK" = 1 ] && [ -z "$SR03B$SR03C$SR03W" ]; then
+  ok "SR-03 dry runs of builder, critic and writer (the shipped rows, the vault's definitions, each allowing WebFetch) keep it withheld as before: off --tools, no WebFetch allow rule, no deny rule, no web_fetch on the record line, and the notice names it"
+else no "SR-03 the other classes' dry runs  [probe $SRDEFOK, builder:$SR03B critic:$SR03C writer:$SR03W]"; fi
+# The control for SR-03's probe: a copy of lane.py whose list also names builder must show the leak.
+# Its --tools hold no Bash, Write or Edit: beside WebFetch those are refused first (SR-15 to SR-18).
+rm -rf "$F/sr-mutant"; cp -R "$HERE" "$F/sr-mutant"
+SRMUT=$("$PY" - "$F/sr-mutant/lane.py" <<'SR_MUTANT_END'
+import re, sys
+path = sys.argv[1]
+with open(path, encoding="utf-8") as handle:
+    text = handle.read()
+text, count = re.subn(r'^WEB_FETCH_CLASSES = \("searcher",\)$', 'WEB_FETCH_CLASSES = ("searcher", "builder")',
+                      text, flags=re.M)
+with open(path, "w", encoding="utf-8") as handle:
+    handle.write(text)
+print(count)
+SR_MUTANT_END
+)
+rm -f "$F/stub/argv.txt"
+WSOUT=$($LANEV "$PY" "$F/sr-mutant/lane.py" spawn --choice-reason 'fixture pick' --expect-usd 2 --home "$LHOME" --routing "$SRT" \
+        --brief "$F/brief.md" --projects-root "$PROJ" --reason '(a) the probe control' --run run-test-ws --lane SR04 --class builder \
+        --record "$F/rec-ws-SR04.jsonl" --write "$F/sr-work" --tools Read,Grep,Glob,WebFetch --dry-run 2>&1); RC=$?
+WSLINE=$(printf '%s\n' "$WSOUT" | grep '^tools withheld: ')
+srwithheld builder
+case "$SRBAD" in *tools*allow*deny*record*) SR04=caught ;; *) SR04="missed:$SRBAD" ;; esac
+if [ "$SRMUT" = 1 ] && [ "$SR04" = caught ] && [ -z "$SR03B" ]; then
+  ok "SR-04 control for SR-03: a copied lane.py whose WEB_FETCH_CLASSES also names builder gives a builder WebFetch, and the same probe catches it on --tools, the allow and deny rules and the record line"
+else no "SR-04 the probe's control  [constant replaced $SRMUT times, $SR04, exit $RC: $(printf '%s' "$WSOUT" | tail -2 | tr '\n' '|' | cut -c1-300)]"; fi
+wsspawn SR05 no-such-class --routing "$SRT" --dry-run
+if srrefused "$F/rec-ws-SR05.jsonl" 'unknown class `no-such-class`'; then
+  ok "SR-05 a class the routing table does not know refuses before anything (exit 2, no record), so no unknown class reaches the web tools"
+else no "SR-05 the unknown class  [missing$SRMISS: $(printf '%s' "$WSOUT" | tail -1 | cut -c1-200)]"; fi
+SR06=$("$PY" - "$HERE" "$FXV/.claude/agents" "$SRT" 2>&1 <<'SR_CLASSES_END'
+import json, os, sys
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+import lane
+rows = json.load(open(sys.argv[3], encoding="utf-8"))["classes"]
+admitted, withheld, mixed = [], [], []
+for cls in sorted(rows):
+    with open(os.path.join(sys.argv[2], cls + ".md"), encoding="utf-8") as handle:
+        allowed = lane.definition_allows(handle.read())
+    fetch = lane.fetch_admitted(cls, allowed)
+    why = lane.spawn_tool_refusal("WebFetch", rows[cls]["tools"], [], "WebSearch" in allowed, fetch)
+    (admitted if fetch and why is None else withheld if not fetch and why else mixed).append(cls)
+print("admitted=%s withheld=%d of %d mixed=%s" % (",".join(admitted) or "none", len(withheld), len(rows),
+                                                  ",".join(mixed) or "none"))
+print("unknown=%s nodef=%s none=%s" % (lane.fetch_admitted("no-such-class", ["WebFetch"]),
+                                       lane.fetch_admitted("searcher", ["Read", "WebSearch"]),
+                                       lane.fetch_admitted("searcher", None)))
+SR_CLASSES_END
+)
+SR06N=$("$PY" -c 'import json, sys; print(len(json.load(open(sys.argv[1]))["classes"]) - 1)' "$SRT")
+if [ "$(printf '%s' "$SR06" | tr '\n' ' ')" = "admitted=searcher withheld=$SR06N of $((SR06N + 1)) mixed=none unknown=False nodef=False none=False" ] \
+   && [ "$SR06N" -ge 9 ]; then
+  ok "SR-06 in process, over every class of the shipped table with the vault's definitions: only the searcher is admitted WebFetch, every other class has it withheld and refused, and an unknown class or a searcher definition without WebFetch is withheld"
+else no "SR-06 the classes in process  [$(printf '%s' "$SR06" | tr '\n' '|' | cut -c1-400), others $SR06N]"; fi
+mkdir -p "$F/sr-table"
+"$PY" - "$SRT" "$F/sr-table/routing.json" <<'SR_TABLE_END'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as handle:
+    table = json.load(handle)
+table["classes"]["builder"]["tools"].append("WebFetch")
+with open(sys.argv[2], "w", encoding="utf-8") as handle:
+    json.dump(table, handle, indent=1)
+SR_TABLE_END
+wsspawn SR07 builder --routing "$F/sr-table/routing.json" --write "$F/sr-work" --dry-run
+if srrefused "$F/rec-ws-SR07.jsonl" 'row lists WebFetch' '`searcher`'; then
+  ok "SR-07 a routing row that lists WebFetch on another class (builder) refuses the spawn (exit 2, no record), naming the row and the searcher class"
+else no "SR-07 a row listing WebFetch  [missing$SRMISS: $(printf '%s' "$WSOUT" | tail -1 | cut -c1-200)]"; fi
+mkdir -p "$F/srov/.claude/skills/delegate"
+cp "$SRT" "$F/srov/.claude/skills/delegate/routing.json"
+printf '%s\n' '{"classes": {"critic": {"tools": ["Read", "Grep", "Glob", "Bash", "WebFetch"]}, "searcher": {"tools": ["Read", "WebSearch", "WebFetch"]}}}' \
+  > "$F/srov/.claude/routing.local.json"
+wsspawn SR08 critic --routing "$F/srov/.claude/skills/delegate/routing.json" --grant "$F/granted" --dry-run
+srrefused "$F/rec-ws-SR08.jsonl" 'row lists WebFetch' '`searcher`'; SR08=$SRMISS
+wsspawn SR08c searcher --routing "$F/srov/.claude/skills/delegate/routing.json" --dry-run
+if [ -z "$SR08" ] && [ "$RC" = 0 ] && printf '%s' "$WSOUT" | grep -q -- '--tools Read,WebSearch,WebFetch ' \
+   && printf '%s' "$WSOUT" | grep -qF "allow ['WebSearch', 'WebFetch']"; then
+  ok "SR-08 a user's overlay that writes WebFetch into the critic's row refuses that spawn (exit 2, no record), while the searcher's overlaid row keeps WebFetch (the control: the same overlay was read)"
+else no "SR-08 the overlay  [critic missing$SR08, searcher exit $RC: $(printf '%s' "$WSOUT" | grep -m2 -e '--tools' -e 'settings' -e 'PROBE' | cut -c1-200 | tr '\n' '|')]"; fi
+SR09=""
+wsspawn SR09builder builder --routing "$SRT" --write "$F/sr-work" --brief "$F/ws-fetch.md" --dry-run
+srrefused "$F/rec-ws-SR09builder.jsonl" 'cannot fetch pages' '`searcher`' 'codex-lane.py with --search' || SR09="$SR09 builder:$SRMISS"
+wsspawn SR09critic critic --routing "$SRT" --grant "$F/granted" --brief "$F/ws-fetch.md" --dry-run
+srrefused "$F/rec-ws-SR09critic.jsonl" 'cannot fetch pages' '`searcher`' 'codex-lane.py with --search' || SR09="$SR09 critic:$SRMISS"
+wsspawn SR09writer writer --routing "$SRT" --write "$F/sr-work" --brief "$F/ws-fetch.md" --dry-run
+srrefused "$F/rec-ws-SR09writer.jsonl" 'cannot fetch pages' '`searcher`' 'codex-lane.py with --search' || SR09="$SR09 writer:$SRMISS"
+wsspawn SR09searcher searcher --routing "$SRT" --brief "$F/ws-fetch.md" --dry-run
+if [ -z "$SR09" ] && [ "$RC" = 0 ] && printf '%s' "$WSOUT" | grep -qF "allow ['WebSearch', 'WebFetch']"; then
+  ok "SR-09 a brief whose WEB+ needs page fetches still refuses on builder, critic and writer (exit 2, no record), now naming the searcher class beside codex-lane.py, and is admitted on the searcher (the control)"
+else no "SR-09 the page-fetch brief  [refusals:$SR09, searcher exit $RC: $(printf '%s' "$WSOUT" | grep -m1 -e 'declares web work' -e 'settings' | cut -c1-200)]"; fi
+wsspawn SR10 critic --routing "$SRT" --grant "$F/granted" --tools Read,WebFetch --dry-run
+srrefused "$F/rec-ws-SR10.jsonl" 'outside class `critic`' '`searcher`'; SR10=$SRMISS
+wsspawn SR10s searcher --routing "$SRT" --tools Read,Grep,Glob,WebFetch --dry-run
+if [ -z "$SR10" ] && [ "$RC" = 0 ] && printf '%s' "$WSOUT" | grep -q -- '--tools Read,Grep,Glob,WebFetch ' \
+   && printf '%s' "$WSOUT" | grep -qF "allow ['WebFetch']" && printf '%s' "$WSOUT" | grep -qF "settings deny: ['Agent(web-fetch)']" \
+   && printf '%s' "$WSLINE" | grep -qF 'tools withheld: WebSearch — class `searcher`'; then
+  ok "SR-10 --tools naming WebFetch refuses on a critic (exit 2, no record, naming the searcher class) and passes on the searcher, whose explicit list then withholds WebSearch by name"
+else no "SR-10 WebFetch on --tools  [critic missing$SR10, searcher exit $RC, notice $WSLINE]"; fi
+wsspawn SR11 searcher --routing "$SRT" --tools Read,Grep,Glob,WebSearch --dry-run
+SR11=0
+[ "$RC" = 0 ] && printf '%s' "$WSLINE" | grep -qF 'tools withheld: WebFetch — class `searcher`' \
+  && printf '%s' "$WSOUT" | grep -qF "allow ['WebSearch']" && ! printf '%s' "$WSOUT" | grep -q '^settings deny:' && SR11=1
+wsspawn SR11f searcher --routing "$SRT" --tools Read,Grep,Glob,WebSearch --brief "$F/ws-fetch.md" --dry-run
+if [ "$SR11" = 1 ] && srrefused "$F/rec-ws-SR11f.jsonl" 'gets no WebFetch' 'or --tools leaves it out'; then
+  ok "SR-11 a searcher whose explicit --tools leaves WebFetch out is not given it (named withheld, no WebFetch rule, no deny), and a page-fetch brief on it refuses (exit 2, no record)"
+else no "SR-11 the searcher without WebFetch on its list  [withheld leg $SR11, missing$SRMISS: $(printf '%s' "$WSOUT" | tail -1 | cut -c1-200)]"; fi
+WSOUT=$($LANEV "$PY" "$LANE" resume --run run-test-ws --lane SR02 --brief "$F/ws-fetch.md" --record "$F/rec-ws-SR02.jsonl" --home "$LHOME" 2>&1); SRRC1=$?
+SROUT1=$WSOUT
+SRN0=$(wc -l < "$F/rec-ws-WS01.jsonl")
+WSOUT=$($LANEV "$PY" "$LANE" resume --run run-test-ws --lane WS01 --brief "$F/ws-fetch.md" --record "$F/rec-ws-WS01.jsonl" --home "$LHOME" 2>&1); SRRC2=$?
+SRN1=$(wc -l < "$F/rec-ws-WS01.jsonl")
+if [ "$SRRC1" = 0 ] && [ "$(events "$F/rec-ws-SR02.jsonl" lane-resumed)" = 1 ] \
+   && [ "$SRRC2" = 2 ] && [ "$SRN0" -eq "$SRN1" ] && printf '%s' "$WSOUT" | grep -qF 're-spawn it as class `searcher`'; then
+  ok "SR-12 resume: the searcher lane, whose lane-open carries WebFetch, resumes on a page-fetch brief; the critic lane refuses the same brief with nothing written, naming the searcher class"
+else no "SR-12 the resume web checks  [searcher exit $SRRC1: $(printf '%s' "$SROUT1" | tail -1 | cut -c1-160) | critic exit $SRRC2 (lines $SRN0 then $SRN1): $(printf '%s' "$WSOUT" | tail -1 | cut -c1-160)]"; fi
+SRU=$("$PY" - "$HERE" "$LHOME" 2>&1 <<'SR_UNIT_END'
+import json, sys
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+import lane
+both, both_allow = lane.settings_for(sys.argv[2], [], True, True)
+fetch_only, _ = lane.settings_for(sys.argv[2], [], False, True)
+search_only, _ = lane.settings_for(sys.argv[2], [], True, False)
+print("both %s %s" % (json.dumps(both.get("permissions"), sort_keys=True), both_allow))
+print("fetchonly %s" % json.dumps(fetch_only.get("permissions"), sort_keys=True))
+print("searchonly %s" % json.dumps(search_only.get("permissions"), sort_keys=True))
+print("admitted %s" % lane.tool_refusal("WebFetch", [], True, True))
+print("withheld %s" % (lane.tool_refusal("WebFetch", [], True, False) is not None))
+print("rowfetch %s" % (lane.spawn_tool_refusal("WebFetch", ["Read", "WebFetch"], [], True, False) is not None))
+print("rowread %s" % lane.spawn_tool_refusal("Read", ["Read", "WebFetch"], [], True, False))
+print("kept %s" % (",".join(lane.tools_withheld(["WebSearch", "WebFetch"], ["Read", "WebSearch", "WebFetch"], [], True)) or "none"))
+print("notkept %s" % ",".join(lane.tools_withheld(["WebSearch", "WebFetch"], ["Read", "WebSearch", "WebFetch"], [])))
+print("record %s %s" % ("web_fetch" in lane.claude_network_fields(["Read", "WebFetch"], False, None, None, None, True),
+                        "web_fetch" in lane.claude_network_fields(["Read"], True, None, None, None)))
+print("notice %s" % ("lane of class `searcher`" in lane.withheld_notice("critic", ["WebFetch"])))
+def refused(declared, **flags):
+    try:
+        lane.refuse_web(declared, "the refusal", **flags)
+    except SystemExit:
+        return True
+    return False
+fetch = {"web": [{"line": 1, "what": "open every cited page"}]}
+search = {"web": [{"line": 1, "what": "search: the latest results"}]}
+print("refuse %s %s %s %s" % (refused(fetch, search_ok=True), refused(fetch, fetch_ok=True),
+                              refused(search, fetch_ok=True), refused(search, search_ok=True)))
+SR_UNIT_END
+)
+SRUMISS=""
+for want in 'both {"allow": ["WebSearch", "WebFetch"], "deny": ["Agent(web-fetch)"]} ['"'"'WebSearch'"'"', '"'"'WebFetch'"'"']' \
+            'fetchonly {"allow": ["WebFetch"], "deny": ["Agent(web-fetch)"]}' 'searchonly {"allow": ["WebSearch"]}' \
+            'admitted None' 'withheld True' 'rowfetch True' 'rowread None' 'kept none' 'notkept WebFetch' \
+            'record True False' 'notice True' 'refuse True False True False'; do
+  printf '%s\n' "$SRU" | grep -qxF -- "$want" || SRUMISS="$SRUMISS [$want]"
+done
+[ -z "$SRUMISS" ] && ok "SR-13 in process: the settings carry the WebFetch rule and the Agent(web-fetch) deny only when asked, WebFetch is admitted only where fetch is, even a row listing it is refused without it, the record and notice say so, and a page-fetch declaration passes only with fetch_ok" \
+  || no "SR-13 the helpers in process  [missing$SRUMISS: $(printf '%s' "$SRU" | tr '\n' '|' | cut -c1-400)]"
+SRFMT=$("$PY" - "$HERE" "$FXV/.claude/agents/searcher.md" "$SRT" 2>&1 <<'SR_FORMAT_END'
+import json, re, sys
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+import lane
+# The frontmatter fields Claude Code's subagent reference names (its capture of 26 November 2026; the
+# change list for 2.1.333 to 2.1.337 adds and removes none). An unknown field is ignored silently by
+# Claude Code, so a misspelt one is caught here.
+FIELDS = {"name", "description", "tools", "disallowedTools", "model", "permissionMode", "maxTurns",
+          "autoCompactWindow", "skills", "mcpServers", "hooks", "memory", "background", "omitClaudeMd",
+          "effort", "isolation", "color", "initialPrompt", "experimental"}
+BARRED = {"Bash", "PowerShell", "Edit", "Write", "NotebookEdit", "Agent"}
+def problems(text, row):
+    if not text.startswith("---\n"):
+        return ["opener"]
+    end = text.find("\n---\n", 3)
+    if end == -1:
+        return ["unclosed"]
+    out, keys = [], []
+    for line in text[4:end].splitlines():
+        if not line.strip() or line.startswith((" ", "\t", "#")):
+            continue
+        key = line.split(":", 1)[0].strip()
+        if ":" not in line or not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", key):
+            out.append("line:" + key)
+        keys.append(key)
+    out += ["unknown:" + k for k in keys if k not in FIELDS]
+    out += ["twice:" + k for k in sorted(set(keys)) if keys.count(k) > 1]
+    fields, body = lane.parse_frontmatter(text)
+    name = fields.get("name") or ""
+    if not name or ":" in name or name.startswith("-") or len(name) > 256:
+        out.append("name")
+    if not (fields.get("description") or "").strip():
+        out.append("description")
+    tools = lane.frontmatter_list(text, "tools")
+    if tools is None:
+        out.append("no-allowlist")
+    else:
+        out += ["barred:" + t for t in tools if t in BARRED]
+        out += ["missing:" + t for t in ("WebSearch", "WebFetch") if t not in tools]
+        out += ["wider:" + t for t in tools if t not in row["tools"]]
+    if (fields.get("model"), fields.get("effort")) != (row["model"]["default"], row["effort"]["default"]):
+        out.append("tier")
+    if not body.strip():
+        out.append("body")
+    return out
+with open(sys.argv[3], encoding="utf-8") as handle:
+    row = json.load(handle)["classes"]["searcher"]
+with open(sys.argv[2], encoding="utf-8") as handle:
+    text = handle.read()
+print("shipped %s" % (",".join(problems(text, row)) or "clean"))
+planted = text.replace("tools: Read, Grep, Glob, WebSearch, WebFetch\n",
+                       "tools: Read, Bash, WebSearch, WebFetch\ndisallowed-tools: Edit\n", 1)
+print("planted %s" % (",".join(problems(planted, row)) or "clean"))
+SR_FORMAT_END
+)
+if printf '%s\n' "$SRFMT" | grep -qx 'shipped clean' && printf '%s\n' "$SRFMT" | grep '^planted ' | grep -qF 'barred:Bash' \
+   && printf '%s\n' "$SRFMT" | grep '^planted ' | grep -qF 'unknown:disallowed-tools'; then
+  ok "SR-14 the vault's searcher definition parses as Claude Code's subagent format: fields from its reference only, a name and a description, a tools allowlist with WebSearch and WebFetch and no Bash, Edit, Write or NotebookEdit, within its row, the row's model and effort, and a body (the control: a planted Bash and a misspelt field are both caught)"
+else no "SR-14 the searcher definition's format  [$(printf '%s' "$SRFMT" | tr '\n' '|' | cut -c1-300)]"; fi
+# A lane holding WebFetch holds no Bash, Edit, Write or NotebookEdit, whatever its row, an overlay or
+# --tools says (the review's finding F1 on this build, 7 December 2026): the thin definition takes its
+# tools from the row or --tools, never from the definition's allowlist, so the refusal is keyed on
+# WebFetch on the lane's list. Each leg pairs a refusal with its control, the plain searcher or a
+# class that keeps its Bash.
+wsspawn SR15 searcher --routing "$SRT" --tools Read,Bash,WebSearch,WebFetch
+srrefused "$F/rec-ws-SR15.jsonl" 'holds no shell and no write tool' 'Bash refused'; SR15=$SRMISS
+wsspawn SR15c searcher --routing "$SRT" --tools Read,WebSearch,WebFetch --dry-run
+if [ -z "$SR15" ] && [ "$RC" = 0 ] && printf '%s' "$WSOUT" | grep -q -- '--tools Read,WebSearch,WebFetch ' \
+   && printf '%s' "$WSOUT" | grep -qF "allow ['WebSearch', 'WebFetch']" && ! printf '%s' "$WSOUT" | grep -qF 'no shell and no write tool'; then
+  ok "SR-15 --tools handing the searcher Bash beside WebFetch refuses the spawn (exit 2, no record, naming Bash), while the same list without Bash is admitted with WebFetch (the control)"
+else no "SR-15 Bash beside WebFetch on --tools  [refusal missing$SR15, control exit $RC: $(printf '%s' "$WSOUT" | grep -m2 -e '--tools' -e 'PROBE' | cut -c1-200 | tr '\n' '|')]"; fi
+mkdir -p "$F/srov2/.claude/skills/delegate"
+cp "$SRT" "$F/srov2/.claude/skills/delegate/routing.json"
+printf '%s\n' '{"classes": {"searcher": {"tools": ["Read", "Grep", "Glob", "Edit", "WebSearch", "WebFetch"]}}}' \
+  > "$F/srov2/.claude/routing.local.json"
+wsspawn SR16 searcher --routing "$F/srov2/.claude/skills/delegate/routing.json" --write "$F/sr-work"
+srrefused "$F/rec-ws-SR16.jsonl" 'holds no shell and no write tool' 'Edit refused'; SR16=$SRMISS
+wsspawn SR16c builder --routing "$F/srov2/.claude/skills/delegate/routing.json" --write "$F/sr-work" --dry-run
+if [ -z "$SR16" ] && [ "$RC" = 0 ] && printf '%s' "$WSOUT" | grep -q -- '--tools Read,Grep,Glob,Bash,Write,Edit' \
+   && ! printf '%s' "$WSOUT" | grep -qF 'no shell and no write tool' && ! printf '%s' "$WSOUT" | grep -q -- '--tools [^ ]*WebFetch'; then
+  ok "SR-16 a user's overlay that writes Edit into the searcher's row refuses the spawn even with a write grant (exit 2, no record, naming Edit), while the builder, whose row keeps Bash, Write and Edit and no WebFetch, spawns through the same table unchanged (the control)"
+else no "SR-16 Edit in the searcher's overlaid row  [refusal missing$SR16, builder exit $RC: $(printf '%s' "$WSOUT" | grep -m2 -e '--tools' -e 'PROBE' | cut -c1-200 | tr '\n' '|')]"; fi
+SR17P=$("$PY" - "$F/rec-ws-SR02.jsonl" "$F/rec-ws-SR17.jsonl" "$F/rec-ws-SR17c.jsonl" <<'SR_RESUME_COPY_END'
+import json, sys
+lines = open(sys.argv[1], encoding="utf-8").read().splitlines(True)
+opens = [i for i, line in enumerate(lines) if line.strip() and json.loads(line).get("event") == "lane-open"]
+if len(opens) != 1 or "WebFetch" not in (json.loads(lines[opens[0]]).get("tools") or []):
+    print("PROBE FAILED: the SR02 record has %d lane-open lines, or no WebFetch on its tools" % len(opens))
+    sys.exit(0)
+row = json.loads(lines[opens[0]])
+row["tools"] = list(row["tools"]) + ["Bash"]
+barred = list(lines)
+barred[opens[0]] = json.dumps(row) + "\n"
+open(sys.argv[2], "w", encoding="utf-8").write("".join(barred))
+open(sys.argv[3], "w", encoding="utf-8").write("".join(lines))
+print("copied")
+SR_RESUME_COPY_END
+)
+SRN2=$(wc -l < "$F/rec-ws-SR17.jsonl")
+WSOUT=$($LANEV "$PY" "$LANE" resume --run run-test-ws --lane SR02 --brief "$F/ws-fetch.md" --record "$F/rec-ws-SR17.jsonl" --home "$LHOME" 2>&1); SRRC3=$?
+SRN3=$(wc -l < "$F/rec-ws-SR17.jsonl"); SROUT3=$WSOUT
+WSOUT=$($LANEV "$PY" "$LANE" resume --run run-test-ws --lane SR02 --brief "$F/ws-fetch.md" --record "$F/rec-ws-SR17c.jsonl" --home "$LHOME" 2>&1); SRRC4=$?
+if [ "$SR17P" = copied ] && [ "$SRRC3" = 2 ] && [ "$SRN2" -eq "$SRN3" ] && printf '%s' "$SROUT3" | grep -qF 'holds WebFetch beside Bash' \
+   && [ "$SRRC4" = 0 ] && [ "$(events "$F/rec-ws-SR17c.jsonl" lane-resumed)" -gt "$(events "$F/rec-ws-SR02.jsonl" lane-resumed)" ]; then
+  ok "SR-17 resume: a searcher lane whose lane-open records Bash beside WebFetch is not resumed (exit 2, nothing written, naming Bash), while the same record without Bash resumes (the control)"
+else no "SR-17 the resume of a lane holding WebFetch and Bash  [copy $SR17P, exit $SRRC3 (lines $SRN2 then $SRN3): $(printf '%s' "$SROUT3" | tail -1 | cut -c1-160) | control exit $SRRC4: $(printf '%s' "$WSOUT" | tail -1 | cut -c1-160)]"; fi
+SRB=$("$PY" - "$HERE" "$SRT" 2>&1 <<'SR_BARRED_END'
+import json, sys
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+import lane
+def show(tools):
+    return ",".join(lane.fetch_barred(tools)) or "none"
+print("bash %s" % show(["Read", "Bash", "WebSearch", "WebFetch"]))
+print("writes %s" % show(["Read", "Grep", "Glob", "Edit", "Write", "NotebookEdit", "WebFetch"]))
+print("builder %s" % show(["Read", "Grep", "Glob", "Bash", "Write", "Edit", "WebSearch"]))
+print("nofetch %s" % show(["Read", "Bash", "WebSearch"]))
+print("empty %s" % show(None))
+rows = json.load(open(sys.argv[2], encoding="utf-8"))["classes"]
+print("rows %s" % (",".join(c for c in sorted(rows) if lane.fetch_barred(rows[c]["tools"])) or "clean"))
+print("searcherrow %s" % ",".join(rows["searcher"]["tools"]))
+SR_BARRED_END
+)
+SRBMISS=""
+for want in 'bash Bash' 'writes Edit,Write,NotebookEdit' 'builder none' 'nofetch none' 'empty none' 'rows clean' \
+            'searcherrow Read,Grep,Glob,WebSearch,WebFetch'; do
+  printf '%s\n' "$SRB" | grep -qxF -- "$want" || SRBMISS="$SRBMISS [$want]"
+done
+[ -z "$SRBMISS" ] && ok "SR-18 in process: fetch_barred names Bash, Edit, Write and NotebookEdit only on a list that holds WebFetch, so a class keeping Bash without WebFetch (the builder) and a searcher list without WebFetch are untouched, and no shipped row holds WebFetch beside a barred tool (the control: the searcher's row holds WebFetch)" \
+  || no "SR-18 fetch_barred in process  [missing$SRBMISS: $(printf '%s' "$SRB" | tr '\n' '|' | cut -c1-400)]"
+# The tools a lane holding WebFetch may hold are a closed set (the second review's finding 1, 7 December
+# 2026): anything beyond Read, Grep, Glob, LS, WebSearch and WebFetch is refused by name. Monitor runs
+# commands, and a row that lists it stands on every other check (spawn_tool_refusal).
+mkdir -p "$F/srov3/.claude/skills/delegate"
+cp "$SRT" "$F/srov3/.claude/skills/delegate/routing.json"
+printf '%s\n' '{"classes": {"searcher": {"tools": ["Read", "Grep", "Glob", "Monitor", "WebSearch", "WebFetch"]}, "critic": {"tools": ["Read", "Grep", "Glob", "Bash", "Monitor"]}}}' \
+  > "$F/srov3/.claude/routing.local.json"
+wsspawn SR19 searcher --routing "$F/srov3/.claude/skills/delegate/routing.json"
+srrefused "$F/rec-ws-SR19.jsonl" 'holds no shell and no write tool, only Read, Grep, Glob, LS, WebSearch and WebFetch' 'Monitor refused'; SR19=$SRMISS
+wsspawn SR19c critic --routing "$F/srov3/.claude/skills/delegate/routing.json" --grant "$F/granted" --dry-run
+SR19C=0
+[ "$RC" = 0 ] && printf '%s' "$WSOUT" | grep -q -- '--tools Read,Grep,Glob,Bash,Monitor' && ! printf '%s' "$WSOUT" | grep -qF 'no shell and no write tool' && SR19C=1
+SR19U=$("$PY" - "$HERE" 2>&1 <<'SR_CLOSED_SET_END'
+import sys
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+import lane
+def show(tools):
+    return ",".join(lane.fetch_barred(tools)) or "none"
+print("others %s" % show(["Read", "Monitor", "PowerShell", "MultiEdit", "Agent", "mcp__fixture__write", "WebFetch"]))
+print("allowed %s" % show(["Read", "Grep", "Glob", "LS", "WebSearch", "WebFetch"]))
+print("nofetch %s" % show(["Read", "Monitor", "PowerShell"]))
+SR_CLOSED_SET_END
+)
+SR19UMISS=""
+for want in 'others Monitor,PowerShell,MultiEdit,Agent,mcp__fixture__write' 'allowed none' 'nofetch none'; do
+  printf '%s\n' "$SR19U" | grep -qxF -- "$want" || SR19UMISS="$SR19UMISS [$want]"
+done
+if [ -z "$SR19" ] && [ "$SR19C" = 1 ] && [ -z "$SR19UMISS" ]; then
+  ok "SR-19 the tools a lane holding WebFetch may hold are a closed set: a user's overlay that writes Monitor into the searcher's row refuses the spawn (exit 2, no record, naming Monitor), and Monitor, PowerShell, MultiEdit, Agent and a tool server's tool are each barred beside WebFetch, while the critic, whose overlaid row holds Monitor and no WebFetch, spawns through the same table as before (the control)"
+else no "SR-19 the closed set  [refusal missing$SR19, critic control $SR19C (exit $RC), units missing$SR19UMISS: $(printf '%s' "$SR19U" | tr '\n' '|' | cut -c1-200)]"; fi
+# A resume reads the key its page-fetch check reads (the second review's finding 2): a lane-open that
+# lists WebFetch its settings never admitted (an old verifier lane's shape) is not refused as holding
+# it, while a searcher lane whose settings admitted WebFetch still is (SR-17's record).
+SRE0=$(events "$F/rec-ws-WS01.jsonl" lane-resumed)
+SR20P=$("$PY" - "$F/rec-ws-WS01.jsonl" "$F/rec-ws-SR20.jsonl" <<'SR_UNADMITTED_END'
+import json, sys
+lines = open(sys.argv[1], encoding="utf-8").read().splitlines(True)
+opens = [i for i, line in enumerate(lines) if line.strip() and json.loads(line).get("event") == "lane-open"]
+row = json.loads(lines[opens[0]]) if len(opens) == 1 else {}
+if len(opens) != 1 or "Bash" not in (row.get("tools") or []) or "WebFetch" in (row.get("settings_allow") or []):
+    print("PROBE FAILED: the WS01 record is not one lane-open holding Bash with no WebFetch rule")
+    sys.exit(0)
+row["tools"] = list(row["tools"]) + ["WebFetch"]
+lines[opens[0]] = json.dumps(row) + "\n"
+open(sys.argv[2], "w", encoding="utf-8").write("".join(lines))
+print("copied %s" % row.get("class"))
+SR_UNADMITTED_END
+)
+SRN4=$(wc -l < "$F/rec-ws-SR17.jsonl")
+WSOUT=$($LANEV "$PY" "$LANE" resume --run run-test-ws --lane SR02 --brief "$F/ws-fetch.md" --record "$F/rec-ws-SR17.jsonl" --home "$LHOME" 2>&1); SRRC5=$?
+SRN5=$(wc -l < "$F/rec-ws-SR17.jsonl"); SROUT5=$WSOUT
+WSOUT=$($LANEV "$PY" "$LANE" resume --run run-test-ws --lane WS01 --brief "$F/brief.md" --record "$F/rec-ws-SR20.jsonl" --home "$LHOME" 2>&1); SRRC6=$?
+if [ "$SR20P" = 'copied critic' ] && [ "$SRRC6" = 0 ] && ! printf '%s' "$WSOUT" | grep -qF 'holds WebFetch beside' \
+   && [ "$(events "$F/rec-ws-SR20.jsonl" lane-resumed)" -gt "$SRE0" ] \
+   && [ "$SRRC5" = 2 ] && [ "$SRN4" -eq "$SRN5" ] && printf '%s' "$SROUT5" | grep -qF 'holds WebFetch beside Bash'; then
+  ok "SR-20 resume: a lane-open listing WebFetch beside Bash with no WebFetch rule in its settings (an old verifier lane's shape) resumes without being refused as holding WebFetch, the check reading the key the page-fetch check reads, while the searcher lane whose settings admitted WebFetch is still refused (the control, SR-17's record)"
+else no "SR-20 the resume's key  [copy $SR20P, exit $SRRC6: $(printf '%s' "$WSOUT" | tail -1 | cut -c1-160) | control exit $SRRC5 (lines $SRN4 then $SRN5): $(printf '%s' "$SROUT5" | tail -1 | cut -c1-160)]"; fi
+# The page-fetch and search refusals name the `searcher` route first and put a condition on the Codex
+# route (R9's wording; the lead's fourth pass, 7 December 2026): with the GPT seats off, that route
+# alone leads nowhere. Each string is read where it is printed.
+SRGPT='or, for a job the routing table gives a GPT seat, through codex-lane.py'
+SR21=""
+wsspawn SR21c critic --routing "$SRT" --grant "$F/granted" --brief "$F/ws-fetch.md" --dry-run
+printf '%s' "$WSOUT" | grep -qF "spawn it as class \`searcher\`, $SRGPT with --search" || SR21="$SR21 spawn-fetch"
+wsspawn SR21m memory-hunter --write "$F/writable" --brief "$F/ws-search.md" --dry-run
+printf '%s' "$WSOUT" | grep -qF "gets no WebSearch for it" && printf '%s' "$WSOUT" | grep -qF "spawn it as class \`searcher\`, $SRGPT with --search" || SR21="$SR21 spawn-search"
+wsspawn SR21s searcher --routing "$SRT" --tools Read,Grep,Glob,WebSearch --brief "$F/ws-fetch.md" --dry-run
+printf '%s' "$WSOUT" | grep -qF "spawn it as class \`searcher\` with WebFetch on its tool list, $SRGPT with --search" || SR21="$SR21 spawn-list"
+WSOUT=$($LANEV "$PY" "$LANE" resume --run run-test-ws --lane WS01 --brief "$F/ws-fetch.md" --record "$F/rec-ws-WS01.jsonl" --home "$LHOME" 2>&1)
+printf '%s' "$WSOUT" | grep -qF "re-spawn it as class \`searcher\`, $SRGPT with --search" || SR21="$SR21 resume"
+SR21U=$("$PY" - "$HERE" 2>&1 <<'SR_WORDING_END'
+import sys
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+import lane
+gpt = "or, for a job the routing table gives a GPT seat, through codex-lane.py --search"
+print("fetchtool %s" % ("page fetches go to a lane of that class, " + gpt in lane.tool_refusal("WebFetch", [], True, False)))
+print("searchtool %s" % ("web work goes to a lane of class `searcher`, " + gpt in lane.tool_refusal("WebSearch", [], False)))
+SR_WORDING_END
+)
+printf '%s\n' "$SR21U" | grep -qxF 'fetchtool True' || SR21="$SR21 tool-fetch"
+printf '%s\n' "$SR21U" | grep -qxF 'searchtool True' || SR21="$SR21 tool-search"
+SR21OLD=$(grep -c -e 'or through codex-lane\.py' -e 'codex-lane\.py --search or to a lane' -e 'spawn it through codex-lane\.py' "$LANE")
+SR21CTL=$(printf '%s\n' 'or through codex-lane.py' 'codex-lane.py --search or to a lane' 'spawn it through codex-lane.py' \
+          | grep -c -e 'or through codex-lane\.py' -e 'codex-lane\.py --search or to a lane' -e 'spawn it through codex-lane\.py')
+if [ -z "$SR21" ] && [ "$SR21OLD" = 0 ] && [ "$SR21CTL" = 3 ]; then
+  ok "SR-21 every page-fetch and search refusal names a searcher lane first and the Codex route only for a job the routing table gives a GPT seat: the spawn's page-fetch, search and tool-list refusals, the resume's, and the tool refusals for WebFetch and WebSearch, and lane.py holds none of the unconditioned forms (the control: the same pattern counts each planted form)"
+else no "SR-21 the refusals' wording  [missing:$SR21, unconditioned forms in lane.py $SR21OLD, control $SR21CTL]"; fi
 
 # B4-P · the shipped planner row: Write and Edit, held to the --write grant ---------------------
 PLAN=$("$PY" - "$HERE/routing.json" <<'B4_PLANNER_ROW_END'
@@ -8901,6 +9534,9 @@ G1J=$("$PY" -c 'import json,sys; v=json.load(open(sys.argv[1])); print(v["report
 if [ "$RC" = 0 ] && [ "$G1J" = "True None True" ]; then
   ok "G106 the close's JSON form carries the void line, no report text and no report path"
 else no "G106 the JSON close  [exit $RC: $(printf '%s' "$G1J" | tail -1 | cut -c1-200)]"; fi
+if [ "$(grep -c '^fable check: sonnet at ' "$F/G1D.err")" = 1 ] && [ "$(grep -c 'fable check' "$F/G1D.out")" = 0 ]; then
+  ok "RT10 in the JSON form the Fable question goes to stderr, naming the --model sonnet pick, and stdout stays one JSON document (G106)"
+else no "RT10 the JSON form's Fable question  [err: $(grep -c '^fable check' "$F/G1D.err") out: $(grep -c 'fable check' "$F/G1D.out")]"; fi
 G1W=$("$PY" - "$LANE" "$F/g1-unit" <<'G1_UNIT_END'
 import importlib.util, os, sys, time
 spec = importlib.util.spec_from_file_location("lane", sys.argv[1])

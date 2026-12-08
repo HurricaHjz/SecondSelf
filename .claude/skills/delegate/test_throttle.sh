@@ -741,7 +741,7 @@ eq "L37d under 'cheap' no class's effort exceeds its row default; under 'top' so
 
 # ======================================================= 17p · preset_model ===========
 # The owner's ruling of 2026-09-29: `top` and `cheap` both resolve every class's model to opus until a
-# stronger Claude model (fable 5.5 or later) arrives and he says so. The record carries it as
+# stronger Claude model arrives and he says so. The record carries it as
 # `preset_model`; the effort axis keeps the table's rule. The suite's own v2 record gains the block in a
 # copy; L35 to L37 above, on the record without it, are the control that the order-based picks hold
 # wherever no block is present.
@@ -980,10 +980,12 @@ else
 	# moves a DEFAULT within its set; it never edits the set, so these hold across the phase-3
 	# moves. An install that quietly narrowed a class is exactly what this catches. Fable left
 	# every set under the owner rulings of 2026-09-22 and 2026-09-29, the writer's last on 2026-11-02
-	# (fable only when the owner asks by name), and the gate-judge's fixed
+	# (fable since runs as a spawn outside the options, under the owner's rule "Fable seats"), and the gate-judge's fixed
 	# effort moved to xhigh under the first. 2026-11-20: `high` joined the critic's effort set
 	# (the owner's answer of that date, for a closed check: a build or a claim list read against a
-	# written spec; the critic row's `dated` records it); its default stays xhigh.
+	# written spec; the critic row's `dated` records it); its default stays xhigh. 2026-12-07:
+	# `searcher` joined the table on the owner's go of 2026-12-06, with memory-hunter's option
+	# sets, a read-only class whose anchor is also opus at high (its row's `dated` records it).
 	opts() { # $1 class -> "models|efforts"
 		case "$1" in
 		verifier) echo "sonnet,opus|high,xhigh,max" ;;
@@ -995,6 +997,7 @@ else
 		planner) echo "opus|high,xhigh,max" ;;
 		reflector) echo "opus|high,xhigh,max" ;;
 		gate-judge) echo "opus|xhigh" ;;
+		searcher) echo "sonnet,opus|high,xhigh,max" ;;
 		*) echo "NO-PIN" ;;
 		esac
 	}

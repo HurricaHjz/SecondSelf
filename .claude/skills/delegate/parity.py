@@ -480,17 +480,18 @@ The vault index and log pages are propose-don't-write: never touch them. This la
 at all.
 
 GRANTS
-- Bounds: the artefacts and the truth file SCOPE lists, and nothing else; the hard limits are
-  SCOPE's (read-only, no original of an artefact), set by the parity gate's design to keep you blind
+- Given: `%(fixture)s` (the fixture artefacts) and `%(truth_dir)s` (the truth files), to read and
+  score with your class's Read, Grep and Glob; no write scope, no network and no store are given
 - Pushed: none
 - Held by the reviewer: none
 - Left out on purpose: the artefact-to-source mapping, so scoring stays blind
 - Second seat: none; the score step averages the judges briefed on this rubric, none checking another
-Read: `%(fixture)s` (the fixture artefacts) and `%(truth_dir)s` (the truth files). No write scope,
-no network, no store. A path you need that is not granted is a gap to report, never one to work
-around by reading an original.
+Beyond your class's own tools, what you are given is named here and in SCOPE; what you are to do is in
+TASK, SCOPE and DECISIONS.
 
 DECISIONS
+Bounds: no job page; the hard limits are SCOPE's (read-only, and no original of an artefact, even for a
+  path you need and were not given), set by the parity gate's design to keep you blind.
 This brief's rubric, as the bare line the score step groups on:
 RUBRIC: %(rubric_key)s
 Scoring is 0 to 10 on three dimensions, judged one artefact at a time against %(rubric)s:

@@ -9,7 +9,8 @@ description: >
   count of pending `flagged:` freshness flags (≥5 suggests a deep-lint). Also restores the graph colour
   palette on request (on-demand only, never on a routine scan). After the report it applies the fixes
   that are certain and easy to reverse and lists them; it asks first only for an attic-leak repair or
-  a choice held for the owner under CLAUDE.md §12 or hard to reverse.
+  a choice held for the owner under CLAUDE.md §12 or hard to reverse. For confidence, staleness or
+  online-freshness audits, use `/deep-lint` instead.
 user-invocable: true
 ---
 
@@ -29,22 +30,24 @@ stale claims).
 lint's job — they live in the heavier, ~monthly **`deep-lint`**. Routine `/lint` stays cheap and never
 reads pages for confidence or fetches anything.
 
+*Kept here from CLAUDE.md §6, whose line there points here; the § numbers in it are CLAUDE.md's.*
+
+> **Ingest and query leave the graph integrity-clean by construction** (ingest self-checks at Step 7),
+> so no `/lint` after a normal ingest: `/lint` is for *drift* (manual edits, sync changes) and periodic
+> *discovery*; only `/deep-lint` audits confidence, staleness and online freshness. Staleness detection
+> is **event-driven**: `query`/`output` flag suspect pages they have already read (`flagged:`
+> frontmatter, §4.4 blocks — no extra reads); `ingest`, on a conflict over a time-sensitive fact,
+> suspects the older page, not the newer source (one bounded probe or a `flagged:` mark before any
+> downgrade — the ingest skill, Step 4); and `deep-lint` reconciles the flags plus capped samples of the
+> changed and cold pools rather than re-reading the vault.
+
 ## Triggers
 `/lint` · `/health` · `/scan` · "check my wiki" · "find broken links / orphans / gaps".
 
 ## Pipeline (read-only until the report; then fix, asking first only where Hard constraints say)
 
 ### 1 — Index consistency (one scripted check)
-Run `python3 .claude/skills/lint/check-index.py --vault .` (exit 0 = the probe ran, findings or none;
-2 = broken premise). It compares `wiki/index.md` with the pages on disk and prints three lists with their
-counts: **unindexed pages** (on disk, registered by no `- [[…]]` entry), **dangling index entries**
-(registered, no page on disk) and **duplicate entries** (the same target registered twice). The rules are
-deep-lint `audit-pools.py`'s, copied so a reader can check them against it: resolution on the basename with or without
-`.md`, `index.md` and `log.md` excluded as pages, and a page's frontmatter `aliases:` counting as a
-resolution on both sides (one deliberate departure from audit-pools, which aliases the dangling side only). It
-prints `SCANNED: <pages> pages · <entries> index entries` as its own positive control (§11): a root it cannot
-scan ends in `PROBE FAILED` and exit 2 before any list prints, so a clean result always carries non-zero counts.
-Copy the three figures into the report — never re-derive them by hand. Shared stems are printed as information, not a finding.
+Before running the index check, read `reference/step-1-index.md`, beside this file.
 
 ### 2 — Link health (one shared script — the single source of truth for link rules)
 Run `python3 .claude/skills/lint/check-links.py` (exit 0 = clean, 1 = findings; deep-lint's
@@ -100,7 +103,7 @@ scanned is a broken probe, not a clean vault.
 - Register: `python3 .claude/skills/lint/check_register.py --vault .` lists an entry under `## Open` in `wiki/developments/known-issues.md` whose `**Status**:` begins `closed`, `fixed` or `resolved`, and two Open entries citing one `file:line` locator, and prints `register-check: n/a` when the vault has no register yet (register entry 2026-09-07).
 - Each of those three prints its own in-memory control and its scan totals and exits 0 clean, 1 findings, 2 broken premise; they share the suite above.
 - Tool-call markup: `python3 .claude/skills/lint/check-tool-markup.py --vault . --all` lists every wiki page carrying tool-call markup of the model harness outside code, one `path:line: <tag as found>` line per hit (register entry 2026-09-17: a compile lane's pages carried a leaked closing tag past the lane's own output gate). A hit is an opening, closing or self-closing tag named `invoke`, `parameter`, `function_calls`, `function_results` or `content`, or carrying the `antml` namespace prefix, anywhere but in code. Code is strict (owner decision of 9 October 2026): only the lines inside a plain fence (three or more backticks or tildes, opened at most three spaces in and closed by a run of the same character at least as long) and a one-line code span in a plain paragraph count, so a tag in an HTML comment, an indented block, a block-quoted fence, a span spread over two lines or anything after a fence never closed is a hit, and an unusual quotation shows up as a false hit rather than a missed leak. The script's docstring states the rule in full. It prints its in-memory control, a `CANDIDATES:` line and the `tool-markup:` summary with the pages checked. Exit 0 clean; 1 hits, which are findings and report-only for the script: after the report the agent removes a real leak from the page, and rewrites a false alarm's quotation as plain code (a plain fence, or a one-line code span in a paragraph free of raw HTML and link syntax) or names the tag in words, listing each; 2 cannot decide (`cannot check <path>`, `incomplete scan: <dir>`, `0 pages checked`, `PROBE FAILED`), reported as a finding, never as clean. The same script is the compile lane's output gate and ingest Step 7's check over a run's own pages. Suite: `bash .claude/skills/lint/test_check_tool_markup.sh`.
-- **Routing (M0, 2026-09-02; residue closed 2026-09-07):** every lint check is a script; the agent reads reports and never re-derives a scripted count (orphans became `check-orphans.py`, Phase 2 of the routing design; Step 1's index-consistency comparison became `check-index.py`, the last hand comparison in this pipeline).
+- **Routing (M0):** every lint check is a script; the agent reads reports and never re-derives a scripted count (orphans became `check-orphans.py`, Phase 2 of the routing design; Step 1's index-consistency comparison became `check-index.py`, the last hand comparison in this pipeline).
 
 ### 2b — Pending freshness flags (count only — reconciling them is deep-lint's job)
 `grep -rl "^flagged:" wiki --include='*.md' | wc -l` — with the engine control
@@ -134,14 +137,7 @@ the forms of one known linked live page's name, searched with the same command, 
 alone is no hit.
 
 ### 2d — qmd registry guard (one scripted check; skipped silently when qmd is dormant)
-`wiki/log.md` must stay out of the semantic index (CLAUDE.md §10) — embeddings key on a file's
-whole-content hash, so every append re-embeds the whole timeline, and a hit invites an unbounded whole-file read via
-`qmd get`. The exclusion lives in `~/.config/qmd/index.yml`, **outside the vault and outside both
-git repos**, so it can disappear silently. Run
-`sh .claude/skills/lint/check-qmd-registry.sh .` and copy its one line into the report verbatim.
-The script carries its own §11 control (`index.md`, deliberately kept, must be listed) and reports
-`PROBE FAILED` rather than "clean" when its own premise breaks. Exit 1 = finding; the fix is to
-restore `ignore: ["**/log.md"]` on the `wiki` collection and re-run `qmd update`.
+Before running this guard, read `reference/step-2d-qmd-registry.md`, beside this file.
 
 ### 2e — Injection guard (names only — no skill or definition contents are read)
 Third-party installers write into the roots the harness auto-loads, and anything landing there reaches
@@ -190,9 +186,9 @@ name.
 **Plugin arm (the fifth).** `python3 .claude/skills/lint/check-plugins.py --vault .` lists every plugin that `enabledPlugins` turns on in `~/.claude/settings.json` (under `$CLAUDE_CONFIG_DIR` when it is set) and in this vault's `.claude/settings.json` and `.claude/settings.local.json`, and prints each key that has no `plugin:<name>@<marketplace>` line in the machine-local `~/.claude/skills/.sanctioned.txt` as an unsanctioned plugin (exit 1).
 A plugin can ship `hooks/hooks.json`, and its hooks reach every session just as its skills do, so the arm names each enabled plugin's hooks state beside its key.
 Its premises follow the rules above: a baseline with no `plugin:` line yet is a fresh machine (the enabled list is information and a seeding proposal, exit 0), an unparseable settings file is `PROBE FAILED` (exit 2), and a known-absent key injected into the enabled side prints on every run as the arm's own control.
-- **Throttle check (delegate skill §2, 2026-09-02):** `python3 .claude/skills/delegate/throttle.py check` — each `DRIFT` / `MISSING` / `UNROUTED` / `DESCRIPTION-TIER` line is a finding (the fix is `throttle.py set <active>` for drift, a definition or routing entry for the other two, the range wording for a description); `PROBE FAILED` (unreadable `routing.json`, unknown throttle name, absent `.claude/agents/`) never reads as clean. The script prints its own §11 control (a planted-drift comparator) on every run.
+- **Throttle check (delegate skill §2):** `python3 .claude/skills/delegate/throttle.py check` — each `DRIFT` / `MISSING` / `UNROUTED` / `DESCRIPTION-TIER` line is a finding (the fix is `throttle.py set <active>` for drift, a definition or routing entry for the other two, the range wording for a description); `PROBE FAILED` (unreadable `routing.json`, unknown throttle name, absent `.claude/agents/`) never reads as clean. The script prints its own §11 control (a planted-drift comparator) on every run.
 
-**Register arm (2026-09-05; names only, both directions).** `wiki/developments/capability-register.md` lists every
+**Register arm (names only, both directions).** `wiki/developments/capability-register.md` lists every
 user-level skill as one row (`| \`name\` |`) under `## User-level skills`; the directory and the register must agree:
 ```bash
 reg="wiki/developments/capability-register.md"
@@ -222,27 +218,15 @@ switch). Core absent (fresh vault) → report `customisation-pairing: n/a` and s
   (the `mk_custom_defs` function in the shipped `setup.sh`). Never fatal, never auto-created.
 
 ### 2g — Shipped-surface wikilinks (one scripted check — the publish gate's test suite calls the same script)
-Every `.md` under `.claude/skills/` and `.claude/agents/` ships with the public framework; a `[[wikilink]]`
-in one of them that resolves in this vault but not in the published copy is dead for every installer — the
-class the 2026-08-30 delegate-skill finding proved. Run `python3 .claude/skills/lint/check-shipped-links.py --skip-skill <name> .`
-(one `--skip-skill` per skill the exporter's skip lines keep out of every public build, the names the publish gate's leg 14 passes) and copy its first line into the report verbatim. Scope is keyed on the export's auto-discovery contract
-(`list_skills`/`list_agents`), minus vault-shaped content bundled inside a skill (any `wiki/` or `raw/`
-segment, i.e. the shipped seed demo); names that ship are never findings (`index`, `log`, and the seed's own
-pages); links inside code spans, fenced blocks and HTML comments are not links; targets resolve as Obsidian
-does, frontmatter aliases included; root docs are out of scope (their `[[…]]` are naming examples by design —
-CLAUDE.md §12's ship-safe-citation rule governs citations there). A link dead in both copies is counted on
-the control line, never flagged: shipped skills use placeholders such as `[[topic]]`. The script carries its
-own §11 control (a synthetic surface linking a synthetic page must be caught) and tells legitimate absence
-from a broken premise: an empty `wiki/` (a fresh install, the published copy itself) reports `n/a`; a missing
-`wiki/`, no surfaces, an unreadable surface or a silent self-control reports `PROBE FAILED`, never "clean".
-Exit 1 = findings: the fix, applied after the report and listed, is rewriting the citation in ship-safe
-wording — the page name in code font, no link — never deleting the reference. The publish gate's test suite runs the same script
-(its leg 14), so an edit-time miss here is caught there; regression fixtures live beside the script
-(`bash .claude/skills/lint/test_check_shipped_links.sh`).
+Before running the shipped-surface check, read `reference/step-2g-shipped-links.md`, beside this file.
 
 ### 2h — Experience reach (one scripted check)
 
 `python3 .claude/skills/lint/check-experience-reach.py --vault .` pairs each page in `wiki/experience/` with the readers its header declares, by file and step, and each pointer with a page. Report its totals and every `WARN` line (0: no warning; 1: warnings; 2: a failed premise). A vault with no pages and no pointers prints that state, which is no evidence that a pair works. A reach warning is reported and by default not repaired here, since moving or restoring a pointer edits a skill or an owner rule; an authorised repair writes `reach changed` as the page's preamble says.
+
+### 2j — Kinds and quotations (one scripted check)
+
+`python3 .claude/skills/lint/check-kinds.py --vault .` reads every kind line (CLAUDE.md §4, Kinds) and every block quotation on the wiki's pages, `wiki/log.md` aside. A kind line is the first line with text after a heading and has one form, `Kinds: <kind>` then any `; <id> <kind>` (`Kinds: rule; E8 procedure`: the kinds fact, procedure, rule and standing description in lower case, an id an entry's label, capitals then digits, with no full stop); every program that reads kind lines reads that form and no other. The check lists a kind line no program reads: a line in a kind line's place that starts like one and is not in the form (`kinds:`, `Kind:`, `**Kinds:**`, `- Kinds:`, a kind in capitals, a list number or a label with its full stop as an id), and a line that opens `Kinds:` anywhere else. It lists an id a kind line names that no line of its section opens with, and a quoted line that no longer stands in its home. A quotation's home is the record its own note names: the turn file, in `raw/owner-turns/` or its `cold/` folder, of the chat that the nearest line above the quotation names, by the chat's 8-character id or the file's path (an 8-character token shaped like a date, such as the date in a run's name, names a chat only where a turn file bears it, and a hash straight after the word `commit` names none; any other 8-character hash reads as a chat, so one that stands between that line and the quotation, with no turn file of its own, leaves the quotation uncompared). A quotation whose note names no chat, or a chat with no turn file on disk, is counted and never listed, since the page is then the only record the vault holds of those words. Report its totals line and every `WARN` line (0: nothing listed; 1: lines listed; 2: a failed premise, never read as clean). The check warns and lists; it blocks nothing and rewrites nothing. A line no program reads is listed as it stands, and the check never guesses what was meant: after the report it is put into the form by editing that one line where its meaning is plain, and other text that only opens like a kind line (a legend) stays listed until its opening word is changed. A listed quotation is read against its turn file first: where the page's line is the altered one, the record's words are restored (CLAUDE.md §4.7: a quotation that stays is never altered) and the fix is listed; where the note names the wrong chat, the words are not the owner's, or the turn is one not yet filed in a chat whose earlier turns are, it stays a finding. Words quoted inside a sentence are outside this check, since a program cannot tell their home from prose. Suite: `bash .claude/skills/lint/test_check_kinds.sh`. (The step is 2j because the lint slice for helpers already numbers another check 2i.)
 
 ### 3 — Conflict audit
 Find pages containing `## Conflicts / Open Questions`. List each unresolved conflict (the two sides)
@@ -267,18 +251,7 @@ the palette so the graph turns all-grey. A wiped palette is **immediately visibl
 
 Otherwise do nothing: a routine `/lint` never reads `graph.json` or the palette.
 
-**Procedure (one shared script — the single source of truth for the palette):**
-- **Detect:** `python3 .claude/skills/lint/apply-palette.py --check` → exit 0 = palette complete (stop);
-  exit 1 = it prints the missing framework groups.
-- **Restore:** `python3 .claude/skills/lint/apply-palette.py --apply`, then say it ran —
-  it **merges** the canonical palette (`.claude/skills/lint/palette.json`) into `colorGroups`, adding
-  only the missing framework groups and **preserving any custom groups**. Idempotent.
-- **Reload:** tell the user to **close the graph view and reload Obsidian** (`Cmd/Ctrl+R`), so Obsidian
-  does not overwrite the edit with stale in-memory state.
-
-The palette data (`palette.json`) and logic (`apply-palette.py`) ship with this skill, so `setup.sh`,
-`ingest`'s first-run, and this restore all use the **same** definition — read **only** on this path,
-never on a routine lint.
+Before restoring the palette on one of those two signals, read `reference/graph-colour-restore.md`, beside this file.
 
 ## Report format
 ```markdown
@@ -298,6 +271,7 @@ never on a routine lint.
 ### ⏳ Flags
 - **N pages carry `flagged:`** (engine control OK) — ≥5 → consider `/deep-lint`
 - experience reach: the script's totals line, with each warning (or PROBE FAILED with its reason)
+- kinds and quotations: the script's totals line, with each warning (or PROBE FAILED with its reason)
 - `<the qmd-registry line, verbatim from the script>` · `attic-leak: none / n/a / N leaks` · `skill-guard: clean / N unsanctioned (control OK)` · `customisation-pairing: ok / n/a / N findings` · `throttle-check: clean (N of M diffed, control OK) / N findings / PROBE FAILED` · `shipped-links: clean / n/a / N dead / PROBE FAILED` · `plugins-guard: clean / not seeded (N enabled) / N unsanctioned / PROBE FAILED` · `missing-originals: 0 / N` · `required-sections: clean / N pages · E empty sources · T research-depth template pages (judged on ## Related alone)` · `tier-vocabulary: clean / N mismatches` · `register-check: clean / n/a / N findings` · `tool-markup: clean / N hits on M pages / cannot decide`
 
 ### 🛠️ Fixes

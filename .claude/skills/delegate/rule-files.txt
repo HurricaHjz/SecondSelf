@@ -1,0 +1,17 @@
+# The rule files a head started by handsoff.py is told to check with git log since its run began
+# (RULE_FILES_NOTE), beyond the four it always names: CLAUDE.md, CUSTOMISATION.md,
+# CUSTOMISATION-definitions.md and the delegate skill's SKILL.md.
+# One vault-relative path a line; a folder ends in / and covers every file a move makes in it.
+# The lead updates this list when a move puts rule text in another file: `rule_move.py rule-files`
+# names each file a change list touches that the list does not cover.
+# The eight skills whose steps move into files beside them (job J7, run of 30 November 2026):
+.claude/skills/adopt/
+.claude/skills/export-template/
+.claude/skills/lint/
+.claude/skills/gather/
+.claude/skills/deep-lint/
+.claude/skills/reflect/
+.claude/skills/professor-loop/
+.claude/skills/ingest/
+# The helper skill's reference files, where its trim moves rules read at their moment (plan T):
+.claude/skills/delegate/reference/

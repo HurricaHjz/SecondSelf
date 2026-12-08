@@ -171,7 +171,7 @@ eq "  its short-line share is below threshold" "1" "$(has "short-lines 0\.0 % (<
 OUT="$(score "$F/clean.md")"; rc=$?
 eq "a clean conversion reads clean, exit 0" "0" "$rc"
 eq "  the verdict line retains the original four measures and the scope" "1" "$(has "^clean .*short-lines 0\.0 % (<= $TS.*run-together 0\.0 % (<= $TR.*long-run 0\.0 /1k (<= $TL.*recovery n/a (no sibling PDF) · scope: pdf (converted_by markitdown)" "$OUT")"
-eq "  the public summary retains all five operational thresholds" "1" "$(has "^SCORED: 1 file(s) · clean 1 · suspect 0 · scope pdf 1 | other 0 · thresholds short-lines > $TS | run-together > $TR | long-run > $TL | recovery < $TC (.*) | readable-words < 0\.367 " "$OUT")"
+eq "  the public summary retains all five operational thresholds" "1" "$(has "^SCORED: 1 file(s) · clean 1 · suspect 0 · scope pdf 1 | other 0 · reach complete 0 · truncated 0 · not checked 1 · thresholds short-lines > $TS | run-together > $TR | long-run > $TL | recovery < $TC (.*) | readable-words < 0\.367 " "$OUT")"
 CLEAN_TOKENS="$(tokens "$OUT")"
 eq "  (arm) the clean file's token count is read for the exclusion legs" "1" "$(printf '%s\n' "$CLEAN_TOKENS" | grep -c '^[1-9][0-9]*$')"
 
@@ -622,13 +622,119 @@ converted_by: curl+markitdown')"
 OUT="$(score "$SA/html.md")"; rc=$?
 eq "SC8 the scope changes no verdict: the arXiv capture of plain prose stays clean, exit 0" '0-1' "$rc-$(has '^clean .*scope: pdf (arXiv paper converted by markitdown)' "$OUT")"
 
+echo '--- reach: a capture that stops short of its own contents list (known-issues 2026-11-20 06:29 b) ---'
+RD="$T/reach"; mkdir -p "$RD" "$T/reach-derive"
+"$PY" - "$RD" "$PROSE" <<'PY_REACH_FIXTURES'
+import os, sys
+d, prose = sys.argv[1], sys.argv[2]
+def put(name, text):
+    open(os.path.join(d, name), "w", encoding="utf-8").write(text)
+FM = "---\nconverted_from: https://arxiv.org/html/2611.00001v1\nconverted_by: curl+markitdown (arXiv HTML)\n---\n\n"
+TOC = ("Contents\n\n1. [Abstract](#abstract1 \"In A Paper\")\n2. [1 Introduction](#S1 \"In A Paper\")\n"
+       "3. [2 Method](#S2 \"In A Paper\")\n   1. [2.1 Setup](#S2.SS1 \"In 2 Method ‣ A Paper\")\n"
+       "4. [References](#bib \"In A Paper\")\n5. [A Additional Results](#A1 \"In A Paper\")\n"
+       "6. [B Human Evaluation Study Details](#A2 \"In A Paper\")\n\n")
+BODY = (f"# A Paper\n\n###### Abstract\n\n{prose}\n\n## 1 Introduction\n\n{prose}\n\n## 2 Method\n\n### 2.1 Setup\n\n{prose}\n\n"
+        f"## References\n\n{prose}\n\n## Appendix A Additional Results\n\n{prose}\n\n| a | b | c |\n| --- | --- | --- |\n| 3 | 0 | 1 |\n\n"
+        f"## Appendix B Human Evaluation Study Details\n\n{prose}\n")
+put("whole.md", FM + TOC + BODY)
+put("cut.md", FM + TOC + BODY.split("| 3 | 0 |")[0] + "| 3 | 0")                       # cut inside a table, as the real one
+put("nolist.md", FM + BODY)
+put("cut-nolist.md", FM + BODY.split("## Appendix B")[0])                              # cut, but no contents list to say so
+put("wrapped.md", FM + TOC.replace("6. [B Human Evaluation Study Details](#A2",
+                                   "6. [B Human Evaluation\n   Study Details](#A2") + BODY)  # last entry's text wraps
+put("wrapped-cut.md", FM + TOC.replace("6. [B Human Evaluation Study Details](#A2",
+                                       "6. [B Human Evaluation\n   Study Details](#A2") + BODY.split("## Appendix B")[0])
+JFM = "---\nconverted_from: https://arxiv.org/html/2611.00002\nconverted_by: Jina Reader (fallback)\n---\n\n"
+JTOC = "".join(f"{i}.   [{t}](https://arxiv.org/html/2611.00002#{a} \"In A Paper\")\n\n" for i, (t, a) in enumerate(
+    [("1 Introduction", "S1"), ("2 Method", "S2"), ("References", "bib"), ("B Human Evaluation Study Details", "A2")], 1))
+put("jina.md", JFM + JTOC + BODY)
+put("jina-cut.md", JFM + JTOC + BODY.split("## Appendix B")[0])
+DFM = "---\nconverted_from: https://docs.example.org/guide\nconverted_by: curl+defuddle\n---\n\n"
+put("docs-after.md", DFM + "# Guide\n\n## Install\n\n" + prose + "\n\n## Configure\n\n" + prose + "\n\n## See also\n\n" + prose +
+    "\n\nOn this page\n\n- [Install](#install)\n- [Configure](#configure)\n- [See also](#see-also)\n")
+put("numbered.md", DFM + "# Post\n\n* [01Why it matters](#why)\n* [02What we found](#found)\n* [03Where to start](#where-to-start)\n\n"
+    "## Why it matters\n\n" + prose + "\n\n## What we found\n\n" + prose + "\n\n## Where to start\n\n" + prose + "\n")
+put("anchor.md", DFM + "# Page\n\n- [Setup](#setup)\n- [Use](#use)\n- [Spawning a helper](#helpers-and-the-cache)\n\n"
+    "## Setup\n\n" + prose + "\n\n## Use\n\n" + prose + "\n\n## Helpers and the cache\n\n" + prose + "\n")
+put("fenced.md", DFM + "# Pack\n\n- [Setup](#setup)\n- [Use](#use)\n- [Notes](#notes)\n\n```markdown\n## Setup\n\n" + prose +
+    "\n\n## Use\n\n" + prose + "\n\n## Notes\n\n" + prose + "\n```\n")
+put("stray-fence.md", DFM + "# Prompts\n\n- [Setup](#setup)\n- [Use](#use)\n- [Notes](#notes)\n\n## Setup\n\n```Example Format:\n" + prose +
+    "\n\n## Use\n\n" + prose + "\n\n```Example Format:\n\n## Notes\n\n" + prose + "\n")
+put("setext.md", DFM + "Guide\n=====\n\n- [Setup](#setup)\n- [Use](#use)\n- [Notes](#notes)\n\nSetup\n-----\n\n" + prose +
+    "\n\nUse\n---\n\n" + prose + "\n\nNotes\n-----\n\n" + prose + "\n")
+put("rail.md", DFM + "# Cycle\n\n1. [Register 8w](#phase-1)\n2. [Abstract 4w](#phase-3)\n3. [6w Pitch](#phase-2)\n4. [Accepted after](#phase-8)\n\n"
+    "## Pitch\n\n" + prose + "\n\n## Submit the abstract\n\n" + prose + "\n\n## Accepted\n\n" + prose + "\n")   # found: no, no, yes, no
+put("half.md", DFM + "# Notes\n\n- [Alpha part](#alpha)\n- [Beta part](#beta)\n- [Gamma part](#gamma)\n\n"
+    "## Beta part\n\n" + prose + "\n")   # found: no, yes, then the last missing: half of those up to Beta, on the cut
+put("foreign.md", DFM + "# Links\n\n- [Their setup](https://other.example.org/page#setup)\n- [Their use](https://other.example.org/page#use)\n"
+    "- [Their notes](https://other.example.org/page#notes)\n\n## Ours\n\n" + prose + "\n")
+put("empty-entry.md", DFM + "# Page\n\n- [Setup](#setup)\n- [Use](#use)\n- [***](#rule)\n\n## Setup\n\n" + prose + "\n\n## Use\n\n" + prose + "\n")
+PY_REACH_FIXTURES
+reach_of_file(){ printf '%s\n' "$1" | grep -o 'reach: [a-z ]* (.*)$'; }
+OUT="$(score "$RD/cut.md")"; rc=$?
+LN="$(grep -n 'B Human Evaluation Study Details](#A2' "$RD/cut.md" | cut -d: -f1)"
+LH="$(grep -n '^## Appendix A Additional Results' "$RD/cut.md" | cut -d: -f1)"
+eq "A3 a capture whose text stops before the last entry of its own contents list is marked truncated" "3-1-1" \
+   "$rc-$(has "^suspect .*reach: truncated (last contents entry \"B Human Evaluation Study Details\" at line $LN is never a heading: entries 7–7 of 7 missing after \"A Additional Results\", and its last heading \"Appendix A Additional Results\" at line $LH; the capture stops short or lost those headings)\$" "$OUT")-$(has '^SCORED: 1 file(s) · clean 0 · suspect 1' "$OUT")"
+OUT="$(score "$RD/whole.md")"; rc=$?
+LB="$(grep -n '^## Appendix B Human Evaluation Study Details' "$RD/whole.md" | cut -d: -f1)"
+eq "A4 a complete capture is not marked" "0-1-0" \
+   "$rc-$(has "^clean .*reach: complete (last contents entry \"B Human Evaluation Study Details\" at line $LN is the heading at line $LB)\$" "$OUT")-$(has 'reach: truncated' "$OUT")"
+# A5 and its limit assert the reach field and the summary's reach count; the exit code is not asserted,
+# since exit 0 says only that no file is suspect and nothing of reach (the verdict word is the five measures').
+OUT="$(score "$RD/nolist.md")"
+eq "A5 a capture with no contents list is reported as not checked, never as clean" "1-0-1-0" \
+   "$(has ' · reach: not checked (no contents list)$' "$OUT")-$(has ' · reach: complete (' "$OUT")-$(has '^SCORED: 1 file(s) · .* · reach complete 0 · truncated 0 · not checked 1 · thresholds ' "$OUT")-$(has '^SCORED: .* · reach complete [1-9]' "$OUT")"
+OUT="$(score "$RD/cut-nolist.md")"
+eq "  A5 limit: a cut capture with no contents list is not checked either, never complete (the check cannot see the cut)" "1-0-1-0" \
+   "$(has ' · reach: not checked (no contents list)$' "$OUT")-$(has ' · reach: complete (' "$OUT")-$(has '^SCORED: 1 file(s) · .* · reach complete 0 · truncated 0 · not checked 1 · thresholds ' "$OUT")-$(has '^SCORED: .* · reach complete [1-9]' "$OUT")"
+REACH_REAL="${CONVERSION_SCORE_REACH_REAL_FILE:-}"
+if [ -z "$REACH_REAL" ] || [ ! -f "$REACH_REAL" ]; then
+  if [ -n "${CONVERSION_SCORE_REACH_REAL_FILE:-}" ]; then no "A6 the supplied real cut capture must be a readable file ($REACH_REAL)"
+  else printf '%s\n' "A6 skipped (no real cut capture here; set CONVERSION_SCORE_REACH_REAL_FILE)"; fi
+else
+  RH0="$(shasum "$REACH_REAL" | cut -d' ' -f1)"
+  cp "$REACH_REAL" "$RD/real-cut.md"; chmod a-w "$RD/real-cut.md"
+  OUT="$(score "$RD/real-cut.md")"; rc=$?
+  RH1="$(shasum "$REACH_REAL" | cut -d' ' -f1)"
+  eq "A6 the real cut capture of 2606.32032v2, read from raw/ as a fixture, is marked truncated" "3-1-same" \
+     "$rc-$(has '^suspect .*reach: truncated (last contents entry "E Human Evaluation Study Details" at line [0-9]* is never a heading: entries 54–78 of 78 missing after "Ablations\.", and its last heading "Ablations\." at line [0-9]*; ' "$OUT")-$([ "$RH0" = "$RH1" ] && echo same || echo changed)"
+  printf '%s\n' "$OUT" | grep -o 'reach: .*'
+fi
+for c in wrapped:complete wrapped-cut:truncated jina:complete jina-cut:truncated docs-after:complete numbered:complete \
+         anchor:complete fenced:complete stray-fence:complete setext:complete; do
+  f="${c%%:*}"; want="${c#*:}"
+  eq "  reach $f reads $want" "$want" "$(score "$RD/$f.md" | grep -o ' · reach: [a-z ]* (' | sed 's/^ · reach: //; s/ ($//')"
+done
+eq "  reach rail: a list whose entries are mostly no heading is not read as the capture's own (not checked, with its count)" "1" \
+   "$(has ' · reach: not checked (the contents list at line 8 is not read as the capture.s own: 1 of its 4 entries are headings)$' "$(score "$RD/rail.md")")"
+eq "  reach half: exactly CONTENTS_MATCH_SHARE of the entries up to the last found are headings, so the list is read and the cut caught" "1" \
+   "$(has ' · reach: truncated (last contents entry "Gamma part" at line 10 is never a heading: entries 3–3 of 3 missing after "Beta part", ' "$(score "$RD/half.md")")"
+eq "  reach foreign: links to another page's fragments are no contents list" "1" "$(has ' · reach: not checked (no contents list)$' "$(score "$RD/foreign.md")")"
+eq "  reach empty entry: a last entry with no letter or digit is not checked, with the reason" "1" \
+   "$(has ' · reach: not checked (the last contents entry "\*\*\*" holds no letter or digit)$' "$(score "$RD/empty-entry.md")")"
+NTR=4; [ -f "$RD/real-cut.md" ] && NTR=5
+OUT="$(score "$RD")"; rc=$?
+eq "  reach tally: the directory run counts each state apart on the SCORED line, on no line of its own, and exits 3 on the cut files" "3-1-0" \
+   "$rc-$(has "^SCORED: .* · reach complete 9 · truncated $NTR · not checked 5 · thresholds " "$OUT")-$(has '^REACH:' "$OUT")"
+eq "  reach controls: the same-run reach controls print on the controls line" "1" \
+   "$(has '^controls: readable-words .*; reach planted cut caught, complete twin passed, no contents list not checked$' "$OUT")"
+cp "$RD/cut.md" "$RD/whole.md" "$F/joined.md" "$T/reach-derive/"; printf 'joined.md\n' > "$T/reach-positives.txt"
+OUT="$(score "$T/reach-derive")"; rc=$?
+DOUT="$("$PY" -B "$SCORE" --derive "$T/reach-derive" --positives "$T/reach-positives.txt" 2>"$ERR")"; drc=$?
+eq "  reach stays out of --derive: the cut file is suspect in a plain run, yet no false positive in the derivation" "3-1-0-1" \
+   "$rc-$(has '^SCORED: 3 file(s) · clean 1 · suspect 2' "$OUT")-$drc-$(has 'false positives 0 ' "$DOUT")"
+
 echo '--- deciding numbers carry their derivation or the words set by judgement ---'
 LABELS="$("$PY" -B - "$SCORE" <<'PY_OPERATIONAL_LABELS'
 import ast, sys
 from pathlib import Path
 source = Path(sys.argv[1]).read_text(encoding="utf-8")
 required = {"LONG_TOKEN", "LONG_RUN_FLOOR", "MIN_SENTENCE_WORDS", "PDFTOTEXT_TIMEOUT_S",
-            "BLOB_MIN_CHARS", "BLOB_NO_VOWEL_RUN", "READABLE_RUN_RE", "REFERENCE_LETTER_DENSITY"}
+            "BLOB_MIN_CHARS", "BLOB_NO_VOWEL_RUN", "READABLE_RUN_RE", "REFERENCE_LETTER_DENSITY",
+            "CONTENTS_MIN_ENTRIES", "CONTENTS_GAP_LINES", "CONTENTS_WRAP_LINES", "CONTENTS_MATCH_SHARE",
+            "SUFFIX_SHARE", "REACH_SHOW"}
 phrase = "set by judgement, unmeasured"
 def missing(text):
     lines = text.splitlines()

@@ -172,6 +172,9 @@ archiving removed.
 A removal moves named files out of the attic to the system trash (the Bin on macOS). It runs only on
 the owner's word: their instruction naming the files, or their yes to a list the agent prepared. It
 never deletes anything for good, and a file that git does not hold stays where it is.
+- **Removal is a move to the Trash, on the owner's word.** A file the owner approves for removal is first listed under `## Removed` in the manifest with the
+  git commit that still holds it, then moved to the system Trash. A file no commit holds stays, and
+  nothing in the attic is deleted for good.
 1. The start check; then read `attic/MANIFEST.md` (this instruction is the sanctioned read) and find
    each named file's line.
 2. **Proof that git still holds each file, before anything moves.** From the vault root, per file:
@@ -213,6 +216,6 @@ British/UK English.
 - **The manifest line comes first, pending**, and is completed only after the log entry is read back;
   a pending line found by the start check goes to the owner, never repaired automatically.
 - Never edit archived file contents; never sweep a link between two archived files, or `log.md` history.
-- deep-lint SUGGESTS candidates (as ready `/attic archive …` lines); only the owner's word runs them.
+- deep-lint SUGGESTS candidates (as ready `/attic archive …` lines); the agent may run one up to the Step-3 preview, and the move waits for the owner's yes (CLAUDE.md §2.1).
 - **A removal is a move to the system trash on the owner's word**, each file first listed under
   `## Removed` with the commit that holds it; nothing in the attic is deleted for good.

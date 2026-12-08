@@ -23,9 +23,10 @@ trap 'rm -rf "$F"' 0
 trap 'exit 2' HUP INT TERM
 HOME="$F/ambient-home"; export HOME
 # Default-path legs must not inherit a live run's arming, window, band or output overrides, nor its
-# run, store or cap, which the hard band's last-lead allowance reads (review CR-CAP2 finding 4: a
-# head's helpers inherit its environment).
+# run, store or limit, which the hard band once read for its last-lead allowance and which leg o3
+# now shows the gate never reads (review CR-CAP2 finding 4: a head's helpers inherit its environment).
 unset AIMYTH_HANDSOFF AIMYTH_STATE_DIR AIMYTH_BANDS AIMYTH_CONTEXT_WINDOW AIMYTH_WATERMARK_LOG
+unset CLAUDE_CODE_AUTO_COMPACT_WINDOW   # leg x23 sets it per call; an ambient value would move every window leg
 unset AIMYTH_HANDSOFF_RUN LLM_WIKI_STORE AIMYTH_MAX_SUCCESSORS
 PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); echo "  ok   — $1"; }
@@ -74,7 +75,18 @@ try:
 except ValueError:
     sys.stdout.write("(bad json)"); sys.exit(0)
 h = d.get("hookSpecificOutput", {})
-sys.stdout.write(h.get("hookEventName", "?") + "|" + h.get("additionalContext", "?"))
+c = h.get("additionalContext", "?")
+if h.get("hookEventName") == "UserPromptSubmit":   # the watermark: its context line; a second line is the note (ctxnote)
+    c = c.split("\n")[0]
+sys.stdout.write(h.get("hookEventName", "?") + "|" + c)
+'; }
+ctxnote(){ printf '%s' "$1" | "$PY" -B -c '
+import json, sys
+try:
+    lines = json.loads(sys.stdin.read()).get("hookSpecificOutput", {}).get("additionalContext", "").split("\n")
+except ValueError:
+    lines = []
+sys.stdout.write("|".join(lines[1:]) or "(none)")
 '; }
 dec(){ printf '%s' "$1" | "$PY" -B -c '
 import json, sys
@@ -127,6 +139,8 @@ if cmd == "simple":       # several usage records; the last one sums to ctx; opt
     if target:
         lines = head + [pad(target, sum(len(l.encode()) + 1 for l in lines))] + tail
     print(write(out, lines))
+elif cmd == "model":      # model <out> <ctx> <model id>: one qualifying record from that model
+    print(write(sys.argv[2], [user("a"), assistant(int(sys.argv[3]), model=sys.argv[4]), user("b"), other("last-prompt")]))
 elif cmd == "nousage":
     print(write(sys.argv[2], [user("a"), other("attachment"), user("b"), other("last-prompt")]))
 elif cmd == "sidechain":  # the head's record, then a lane's (isSidechain) record after it
@@ -552,34 +566,33 @@ PYG
 set -- $GMS; GMIN=$1; GMED=$2; GMAX=$3
 [ "$GMED" -lt 500 ] && ok "gate median $GMED ms (min $GMIN, max $GMAX) under 500 ms, and it runs on every tool call" || bad "gate median $GMED ms (min $GMIN, max $GMAX) at or over 500 ms"
 
-echo "== o3. handsoff-gate: the run's last lead may stop its tasks and close at the hard band (owner decision 2026-10-30); another session, a lead with a successor left and an unreadable count keep the deny =="
-# The hook imports handsoff.py (and the lane.py it loads) from the delegate skill beside its own
-# folder. The real hook is run where that sibling exists (the installed layout); a staged copy
-# without it runs a layout built under $F from the copies beside this suite. Neither present is a
-# broken premise, not a clean run.
-HGDEL="$HOOKS/../skills/delegate"
-if [ -f "$HGDEL/handsoff.py" ] && [ -f "$HGDEL/lane.py" ]; then
-  HGO="$HG"
-else
-  { [ -f "$HOOKS/handsoff.py" ] && [ -f "$HOOKS/lane.py" ]; } || { echo "PROBE FAILED: no handsoff.py and lane.py beside the hooks' delegate folder or beside this suite"; exit 2; }
-  mkdir -p "$F/hglayout/hooks" "$F/hglayout/skills/delegate"
-  cp "$HG" "$WM" "$F/hglayout/hooks/"
-  cp "$HOOKS/handsoff.py" "$HOOKS/lane.py" "$F/hglayout/skills/delegate/"
-  HGDEL="$F/hglayout/skills/delegate"; HGO="$F/hglayout/hooks/handsoff-gate.py"
-fi
+echo "== o3. handsoff-gate: at the hard band any armed lead may, by judgement, stop its background tasks or close the run (owner decision 2026-11-04); no run record is read and nothing is imported for it; every other call keeps the deny =="
+# The owner's decision of 4 November 2026: at the 90 % band a lead hands over by default and may
+# instead stop its own background tasks (TaskStop) or close the run (handsoff.py close) by
+# judgement, recording why. It replaced the allowance of 30 October 2026 for the run's last lead
+# alone. The gate reads no run record and imports nothing from the delegate skill for it, so every
+# record shape below — each one
+# the old read told apart — gives one answer: TaskStop and the close pass, every other call is denied.
+# The hook copy runs in a layout under $F whose ../skills/delegate holds a sentinel handsoff.py and
+# lane.py: executing either appends a line to $HGSENT and raises, so an import is caught (HG-6) and
+# can never pass for the real module's answer.
+HGSENT="$F/hg-imported.txt"
+mkdir -p "$F/hglayout/hooks" "$F/hglayout/skills/delegate" "$F/hg-proj/proj"
+cp "$HG" "$WM" "$F/hglayout/hooks/"
+for m in handsoff lane; do
+  printf 'with open(%s, "a") as _fh:\n    _fh.write(__file__ + "\\n")\nraise RuntimeError("sentinel %s.py executed")\n' "'$HGSENT'" "$m" > "$F/hglayout/skills/delegate/$m.py"
+done
+HGDEL="$F/hglayout/skills/delegate"; HGO="$F/hglayout/hooks/handsoff-gate.py"
 HGSTORE="$F/hg-store"; mkdir -p "$HGSTORE/spawn-records"
 HGL=sid-hg-lead-7777; HGX=sid-hg-other-8888; HGN=sid-hg-nopointer-9999; HGR=sid-hg-newer-6666
-# Three records: run-hg-last at 3 of 3 (its last head start is HGL's), run-hg-more at 3 of 4, and
-# run-hg-bad at 3 used with a grants file of garbage bytes (its limit cannot be read).
-# Three more at 20 started (build review RV-CAP finding F5; the owner's decision of 2026-11-04 took the
-# default limit away), each with HGL's head start last: run-hg-keyless, a readable grants file with no
-# max_successors key (a run that set no limit, so it has none, or the environment's where one is set);
-# run-hg-badval, an unusable value; and run-hg-bad20, garbage bytes (each a fault, so undecided).
-# Three more of run-hg-last's shape (build review RV-CAP4 finding F1), with run-hg-last itself, HG-1's
-# record, as their intact exhausted/current-lead control: run-hg-newer gains a newer lead's
-# run-resume (HGR, a session that resumed the run), whole; run-hg-torn the same row torn, its
-# closing brace lost as a cut write leaves it; and run-hg-midbad keeps every row whole but gains one
-# older line that is JSON and not an object, read_record's other unreadable kind.
+# The records the old last-lead read told apart, kept so that each shows the gate no longer reads
+# them: run-hg-last at 3 of 3 (its last head start is HGL's: the old last lead), run-hg-more at 3 of
+# 4 (a successor left), run-hg-bad at 3 used with a grants file of garbage bytes; at 20 started,
+# run-hg-keyless with no max_successors key (no limit, the default since the owner's decision of
+# 2026-11-04), run-hg-badval with an unusable value and run-hg-bad20 with garbage bytes; and three
+# of run-hg-last's shape: run-hg-newer gains a newer lead's run-resume (HGR), whole; run-hg-torn the
+# same row torn, its closing brace lost as a cut write leaves it; and run-hg-midbad keeps every row
+# whole but gains one older line that is JSON and not an object.
 "$PY" -B - "$HGSTORE/spawn-records" "$HGL" "$HGR" <<'HGREC'
 import json, os, sys, time
 d, lead, newer = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -627,14 +640,17 @@ amend("run-hg-torn", resume, torn=True)
 amend("run-hg-midbad", junk_after=4)
 HGREC
 printf 'run-hg-last\n' > "$GS/run-$HGL"
-# The armed hook with every knob the allowance reads set here; a caller's later assignment wins.
+# The armed hook with every knob the old allowance read set here; a caller's later assignment wins.
 hg(){ j="$1"; shift; printf '%s' "$j" | env AIMYTH_HANDSOFF=1 AIMYTH_HANDSOFF_RUN= AIMYTH_MAX_SUCCESSORS= \
       LLM_WIKI_STORE="$HGSTORE" AIMYTH_PROJECTS_DIR="$F/projects" AIMYTH_STATE_DIR="$GS" \
       AIMYTH_CONTEXT_WINDOW=200000 ${1+"$@"} "$PY" -B "$HGO"; }
 hgcount(){ if [ -f "$GS/events.log" ]; then awk -F'\t' -v a="$1" '$3=="handsoff-gate" && $4==a' "$GS/events.log" | wc -l | tr -d ' '; else echo 0; fi; }
 HGTS='{"task_id":"t1"}'
 HGCL='{"command":"python3 /fixture/handsoff.py close --run run-hg-last --items 1"}'
+JUDGE="By judgement a lead may instead stop its own background tasks with TaskStop or close the run with handsoff.py close, recording why in a decision line on the run record: handsoff.py decision --run <run> --phase <item> --what <why> --grant <grant>."
+HGDEC='{"command":"python3 handsoff.py decision --run run-hg-keyless --phase item3 --what why --grant owner-2026-11-04"}'
 LASTLEAD="The run's last lead (no successor left) may also stop its background tasks with TaskStop and close the run with handsoff.py close."
+HGNOTE="allowed as the lead's choice by judgement in place of the hand-over (context 182,000 tokens (91 % of 200k); the owner's decision of 2026-11-04); record why with handsoff.py decision"
 # HG-6's before: the store, the state directory (events.log aside) and the delegate folder's
 # listing, __pycache__ included, and the hook copy's bytecode.
 manifest "$HGSTORE" > "$F/hg-store.before"
@@ -642,79 +658,161 @@ manifest "$GS" | grep -v '/events.log$' > "$F/hg-state.before"
 ls -la "$HGDEL" "$HGDEL/__pycache__" 2>&1 | grep -v '^total ' | awk '{print $1, $5, $NF}' > "$F/hg-del.before"
 find "$F/hookcopy" -name '__pycache__' | wc -l | tr -d ' ' > "$F/hg-hookcopy.before"
 
-NA=$(hgcount allow-last-lead)
+NA=$(hgcount allow-hard-band); ND0=$(hgcount deny)
 OUT=$(hg "$(ptu "$HGL" "$T91" "$F/vault" TaskStop "$HGTS")" AIMYTH_HANDSOFF_RUN=run-hg-last 2>"$E"); RC=$?
 check "HG-1 last lead at 91 %: TaskStop allowed by silence, exit 0" "$RC:$(dec "$OUT")" "0:(silent)"
-check "…a stderr note names the clause and the owner decision" "$(grep -c "TaskStop allowed for the run's last lead (successors: 3 of 3 started, none left.*the owner's decision of 2026-10-30" "$E")" "1"
+check "…a stderr note names the call as the lead's choice by judgement, the figure and the owner's decision of 2026-11-04 [G1]" "$(grep -c -F "TaskStop $HGNOTE" "$E")" "1"
 OUT=$(hg "$(ptu "$HGL" "$T91" "$F/vault" Bash "$HGCL")" AIMYTH_HANDSOFF_RUN=run-hg-last 2>"$E"); RC=$?
 check "HG-1 last lead at 91 %: Bash handsoff.py close allowed by silence, exit 0" "$RC:$(dec "$OUT")" "0:(silent)"
-check "…one allow-last-lead line per allowance in events.log (two calls)" "$(( $(hgcount allow-last-lead) - NA ))" "2"
-check "…the events line has six tab fields: session, handsoff-gate, allow-last-lead, tool, context" "$(awk -F'\t' '$4=="allow-last-lead"' "$GS/events.log" | tail -1 | awk -F'\t' '{print NF"|"$2"|"$3"|"$4"|"$5"|"$6}')" "6|$HGL|handsoff-gate|allow-last-lead|Bash|182000"
-ND=$(hgcount deny)
-OUT=$(hg "$(ptu "$HGX" "$T91" "$F/vault" TaskStop "$HGTS")" AIMYTH_HANDSOFF_RUN=run-hg-last 2>"$E")
-check "HG-1b (review CR-CAP2 finding 1) another armed session of the run at 3 of 3: TaskStop denied, the reason naming that it is not the run's current lead and the record's current head session" "$(dec "$OUT" | cut -d'|' -f2):$(dec "$OUT" | grep -c "TaskStop passes at the hard band only for the run's last lead, and this lead is not (successors: 3 of 3 started, none left; this session ($HGX) is not the run's current lead: the record's current head session is $HGL)")" "deny:1"
-OUT=$(hg "$(ptu "$HGX" "$T91" "$F/vault" Bash "$HGCL")" AIMYTH_HANDSOFF_RUN=run-hg-last 2>"$E")
-check "…and its handsoff.py close is denied the same way" "$(dec "$OUT" | cut -d'|' -f2):$(dec "$OUT" | grep -c 'handsoff.py close passes at the hard band only for the run.s last lead')" "deny:1"
-OUT=$(hg "$(ptu "$HGL" "$T91" "$F/vault" TaskStop "$HGTS")" AIMYTH_HANDSOFF_RUN=run-hg-more 2>"$E")
-check "HG-2 a lead with a successor left (3 of 4): TaskStop denied, the reason naming the count" "$(dec "$OUT" | cut -d'|' -f2):$(dec "$OUT" | grep -c 'TaskStop passes at the hard band only for the run.s last lead, and this lead is not (successors: 3 of 4 started, 1 left)')" "deny:1"
-OUT=$(hg "$(ptu "$HGL" "$T91" "$F/vault" Bash "$HGCL")" AIMYTH_HANDSOFF_RUN=run-hg-more 2>"$E")
-check "…its handsoff.py close is denied too, named, and each denial wrote a deny line (four so far in o3)" "$(dec "$OUT" | cut -d'|' -f2):$(dec "$OUT" | grep -c 'handsoff.py close passes at the hard band only for the run.s last lead, and this lead is not (successors: 3 of 4 started, 1 left)'):$(( $(hgcount deny) - ND ))" "deny:1:4"
-OUT=$(hg "$(ptu "$HGN" "$T91" "$F/vault" TaskStop "$HGTS")" 2>"$E")
-check "HG-3 no environment run and no pointer: denied, the premise named" "$(dec "$OUT" | cut -d'|' -f2):$(dec "$OUT" | grep -c 'whether this lead is the run.s last could not be read (no run: no AIMYTH_HANDSOFF_RUN and no run pointer at')" "deny:1"
-OUT=$(hg "$(ptu "$HGL" "$T91" "$F/vault" TaskStop "$HGTS")" AIMYTH_HANDSOFF_RUN=run-hg-none 2>"$E")
-check "HG-3 a record that does not exist: denied, the premise named" "$(dec "$OUT" | cut -d'|' -f2):$(dec "$OUT" | grep -c 'could not be read (the run record .*run-hg-none.jsonl is missing)')" "deny:1"
-OUT=$(printf '%s' "$(ptu "$HGL" "$T91" "$F/vault" TaskStop "$HGTS")" | env AIMYTH_HANDSOFF=1 AIMYTH_HANDSOFF_RUN=run-hg-last AIMYTH_MAX_SUCCESSORS= LLM_WIKI_STORE="$HGSTORE" AIMYTH_PROJECTS_DIR="$F/projects" AIMYTH_STATE_DIR="$GS" AIMYTH_CONTEXT_WINDOW=200000 "$PY" -B "$F/hookcopy/handsoff-gate.py" 2>"$E")
-check "HG-3 the hook copy with no ../skills/delegate/handsoff.py beside it: denied, the premise named" "$(dec "$OUT" | cut -d'|' -f2):$(dec "$OUT" | grep -c 'could not be read (FileNotFoundError')" "deny:1"
-OUT=$(hg "$(ptu "$HGL" "$T91" "$F/vault" TaskStop "$HGTS")" AIMYTH_HANDSOFF_RUN=run-hg-bad 2>"$E")
-check "HG-3 (review CR-CAP2 finding 6) a grants file whose limit cannot be read: denied, the fault named" "$(dec "$OUT" | cut -d'|' -f2):$(dec "$OUT" | grep -c 'could not be read (successors: 3 started, no limit.*the grants file is unreadable (')" "deny:1"
-# Build review RV-CAP4 finding F1: a record with an unreadable line cannot show who leads the run, so
-# the allowance is undecided and the deny stands, the premise named; the intact controls keep theirs.
-NA3=$(hgcount allow-last-lead); ND3=$(hgcount deny)
-OUT=$(hg "$(ptu "$HGL" "$T91" "$F/vault" TaskStop "$HGTS")" AIMYTH_HANDSOFF_RUN=run-hg-torn 2>"$E")
-check "HG-3 (build review RV-CAP4 finding F1) 3 of 3 with a newer lead's run-resume torn as the newest row: the previous lead's TaskStop denied, the unreadable line named" "$(dec "$OUT" | cut -d'|' -f2):$(dec "$OUT" | grep -c "TaskStop: whether this lead is the run's last could not be read (the run record .*/run-hg-torn.jsonl has 1 unreadable line(s), any of which may be a newer head start or resume)")" "deny:1"
-OUT=$(hg "$(ptu "$HGL" "$T91" "$F/vault" Bash "$HGCL")" AIMYTH_HANDSOFF_RUN=run-hg-torn 2>"$E")
-check "…and its handsoff.py close denied the same way" "$(dec "$OUT" | cut -d'|' -f2):$(dec "$OUT" | grep -c "handsoff.py close: whether this lead is the run's last could not be read (the run record .*/run-hg-torn.jsonl has 1 unreadable line(s), any of which may be a newer head start or resume)")" "deny:1"
-OUT=$(hg "$(ptu "$HGL" "$T91" "$F/vault" TaskStop "$HGTS")" AIMYTH_HANDSOFF_RUN=run-hg-midbad 2>"$E")
-check "HG-3 (RV-CAP4 F1) 3 of 3, every row whole and the lead's head start last, one older line JSON but not an object: TaskStop denied, the unreadable line named" "$(dec "$OUT" | cut -d'|' -f2):$(dec "$OUT" | grep -c "TaskStop: whether this lead is the run's last could not be read (the run record .*/run-hg-midbad.jsonl has 1 unreadable line(s), any of which may be a newer head start or resume)")" "deny:1"
-OUT=$(hg "$(ptu "$HGL" "$T91" "$F/vault" Bash "$HGCL")" AIMYTH_HANDSOFF_RUN=run-hg-midbad 2>"$E")
-check "…and its handsoff.py close denied the same way" "$(dec "$OUT" | cut -d'|' -f2):$(dec "$OUT" | grep -c "handsoff.py close: whether this lead is the run's last could not be read (the run record .*/run-hg-midbad.jsonl has 1 unreadable line(s), any of which may be a newer head start or resume)")" "deny:1"
-check "…the four calls wrote four deny lines and no allow-last-lead line" "$(( $(hgcount deny) - ND3 )):$(( $(hgcount allow-last-lead) - NA3 ))" "4:0"
-OUT=$(hg "$(ptu "$HGL" "$T91" "$F/vault" TaskStop "$HGTS")" AIMYTH_HANDSOFF_RUN=run-hg-newer 2>"$E")
-check "HG-3's intact control (RV-CAP4 F1): the same newer run-resume whole, so the previous lead's TaskStop is denied, the record's current head session named" "$(dec "$OUT" | cut -d'|' -f2):$(dec "$OUT" | grep -c "TaskStop passes at the hard band only for the run's last lead, and this lead is not (successors: 3 of 3 started, none left; this session ($HGL) is not the run's current lead: the record's current head session is $HGR)")" "deny:1"
-OUT=$(hg "$(ptu "$HGL" "$T91" "$F/vault" Bash "$HGCL")" AIMYTH_HANDSOFF_RUN=run-hg-newer 2>"$E")
-check "…and its handsoff.py close denied the same way" "$(dec "$OUT" | cut -d'|' -f2):$(dec "$OUT" | grep -c "handsoff.py close passes at the hard band only for the run's last lead, and this lead is not (successors: 3 of 3 started, none left; this session ($HGL) is not the run's current lead: the record's current head session is $HGR)")" "deny:1"
+check "…one allow-hard-band line per allowance in events.log (two calls), no deny line, no allow-last-lead line [G4]" "$(( $(hgcount allow-hard-band) - NA )):$(( $(hgcount deny) - ND0 )):$(hgcount allow-last-lead)" "2:0:0"
+check "…the events line has six tab fields: session, handsoff-gate, allow-hard-band, tool, context [G4]" "$(awk -F'\t' '$4=="allow-hard-band"' "$GS/events.log" | tail -1 | awk -F'\t' '{print NF"|"$2"|"$3"|"$4"|"$5"|"$6}')" "6|$HGL|handsoff-gate|allow-hard-band|Bash|182000"
+OUT=$(hg "$(ptu "$HGX" "$T91" "$F/vault" TaskStop "$HGTS")" AIMYTH_HANDSOFF_RUN=run-hg-last 2>"$E"); RC=$?
+check "HG-1b another armed session of the run, not its current lead: TaskStop allowed by silence, exit 0 [G1]" "$RC:$(dec "$OUT")" "0:(silent)"
+OUT=$(hg "$(ptu "$HGX" "$T91" "$F/vault" Bash "$HGCL")" AIMYTH_HANDSOFF_RUN=run-hg-last 2>"$E"); RC=$?
+check "…and its handsoff.py close allowed too, the judgement note on stderr [G1]" "$RC:$(dec "$OUT"):$(grep -c -F "handsoff.py close $HGNOTE" "$E")" "0:(silent):1"
+OUT=$(hg "$(ptu "$HGL" "$T91" "$F/vault" TaskStop "$HGTS")" AIMYTH_HANDSOFF_RUN=run-hg-more 2>"$E"); RC=$?
+check "HG-2 a lead with a successor left (3 of 4): TaskStop allowed by silence, exit 0 [G1]" "$RC:$(dec "$OUT")" "0:(silent)"
+OUT=$(hg "$(ptu "$HGL" "$T91" "$F/vault" Bash "$HGCL")" AIMYTH_HANDSOFF_RUN=run-hg-more 2>"$E"); RC=$?
+check "…its handsoff.py close allowed too, and o3's six calls so far wrote six allow-hard-band lines and no deny line [G1, G4]" "$RC:$(dec "$OUT"):$(( $(hgcount allow-hard-band) - NA )):$(( $(hgcount deny) - ND0 ))" "0:(silent):6:0"
+: > "$GS/armed-$HGX"
+OUT=$(hg "$(ptu "$HGX" "$T91" "$F/vault" TaskStop "$HGTS")" AIMYTH_HANDSOFF= 2>"$E"); RC=$?
+check "HG-1c a session armed by its marker file alone, with no run: TaskStop allowed by silence, exit 0 [G1]" "$RC:$(dec "$OUT")" "0:(silent)"
+OUT=$(hg "$(ptu "$HGX" "$T91" "$F/vault" Read "$RD200")" AIMYTH_HANDSOFF= 2>"$E")
+check "…control: its bounded Read is denied, so the marker did arm it [G1]" "$(dec "$OUT" | cut -d'|' -f2)" "deny"
+rm -f "$GS/armed-$HGX"
+OUT=$(hg "$(ptu "$HGN" "$T91" "$F/vault" TaskStop "$HGTS")" 2>"$E"); RC=$?
+check "HG-3 no environment run and no pointer: TaskStop allowed, no run needed [G1, G5]" "$RC:$(dec "$OUT")" "0:(silent)"
+OUT=$(hg "$(ptu "$HGL" "$T91" "$F/vault" TaskStop "$HGTS")" AIMYTH_HANDSOFF_RUN=run-hg-none 2>"$E"); RC=$?
+check "HG-3 a record that does not exist: TaskStop allowed, the record never read [G5]" "$RC:$(dec "$OUT")" "0:(silent)"
+OUT=$(hg "$(ptu "$HGL" "$T91" "$F/vault" Read "$RD200")" AIMYTH_HANDSOFF_RUN=run-hg-none 2>"$E")
+check "…and under that missing record a bounded Read is still denied, never an allow [G5]" "$(dec "$OUT" | cut -d'|' -f2)" "deny"
+OUT=$(hg "$(ptu "$HGN" "$T91" "$F/vault" Bash '{"command":"ls -la"}')" 2>"$E")
+check "…as is another Bash command with no run at all [G5]" "$(dec "$OUT" | cut -d'|' -f2)" "deny"
+OUT=$(printf '%s' "$(ptu "$HGL" "$T91" "$F/vault" TaskStop "$HGTS")" | env AIMYTH_HANDSOFF=1 AIMYTH_HANDSOFF_RUN=run-hg-last AIMYTH_MAX_SUCCESSORS= LLM_WIKI_STORE="$HGSTORE" AIMYTH_PROJECTS_DIR="$F/projects" AIMYTH_STATE_DIR="$GS" AIMYTH_CONTEXT_WINDOW=200000 "$PY" -B "$F/hookcopy/handsoff-gate.py" 2>"$E"); RC=$?
+check "HG-3 the hook copy with no ../skills/delegate/handsoff.py beside it: TaskStop allowed, nothing looked for [G6]" "$RC:$(dec "$OUT"):$(grep -c 'FileNotFoundError' "$E")" "0:(silent):0"
+OUT=$(hg "$(ptu "$HGL" "$T91" "$F/vault" TaskStop "$HGTS")" AIMYTH_HANDSOFF_RUN=run-hg-bad 2>"$E"); RC=$?
+check "HG-3 a grants file whose limit cannot be read: TaskStop allowed, the grants file never read [G5]" "$RC:$(dec "$OUT")" "0:(silent)"
+NA3=$(hgcount allow-hard-band); ND3=$(hgcount deny)
+OUT=$(hg "$(ptu "$HGL" "$T91" "$F/vault" TaskStop "$HGTS")" AIMYTH_HANDSOFF_RUN=run-hg-torn 2>"$E"); RC=$?
+check "HG-3 3 of 3 with a newer lead's run-resume torn as the newest row: TaskStop allowed, the torn line never read [G5]" "$RC:$(dec "$OUT")" "0:(silent)"
+OUT=$(hg "$(ptu "$HGL" "$T91" "$F/vault" Bash "$HGCL")" AIMYTH_HANDSOFF_RUN=run-hg-torn 2>"$E"); RC=$?
+check "…and its handsoff.py close allowed the same way, past the torn row [G5]" "$RC:$(dec "$OUT")" "0:(silent)"
+OUT=$(hg "$(ptu "$HGL" "$T91" "$F/vault" TaskStop "$HGTS")" AIMYTH_HANDSOFF_RUN=run-hg-midbad 2>"$E"); RC=$?
+check "HG-3 3 of 3, one older line JSON but not an object: TaskStop allowed [G5]" "$RC:$(dec "$OUT")" "0:(silent)"
+OUT=$(hg "$(ptu "$HGL" "$T91" "$F/vault" Bash "$HGCL")" AIMYTH_HANDSOFF_RUN=run-hg-midbad 2>"$E"); RC=$?
+check "…and its handsoff.py close allowed the same way, past the bad line [G5]" "$RC:$(dec "$OUT")" "0:(silent)"
+check "…the four calls wrote four allow-hard-band lines and no deny line [G4]" "$(( $(hgcount allow-hard-band) - NA3 )):$(( $(hgcount deny) - ND3 ))" "4:0"
+OUT=$(hg "$(ptu "$HGL" "$T91" "$F/vault" TaskStop "$HGTS")" AIMYTH_HANDSOFF_RUN=run-hg-newer 2>"$E"); RC=$?
+check "HG-3 a newer lead's run-resume whole, so this session is no longer the run's current lead: its TaskStop allowed [G1]" "$RC:$(dec "$OUT")" "0:(silent)"
+OUT=$(hg "$(ptu "$HGL" "$T91" "$F/vault" Bash "$HGCL")" AIMYTH_HANDSOFF_RUN=run-hg-newer 2>"$E"); RC=$?
+check "…and that previous lead's handsoff.py close allowed too [G1]" "$RC:$(dec "$OUT")" "0:(silent)"
 OUT=$(hg "$(ptu "$HGR" "$T91" "$F/vault" TaskStop "$HGTS")" AIMYTH_HANDSOFF_RUN=run-hg-newer 2>"$E"); RC=$?
 check "…the newer lead there, the record's current head at 3 of 3: its TaskStop allowed by silence, exit 0" "$RC:$(dec "$OUT")" "0:(silent)"
 OUT=$(hg "$(ptu "$HGR" "$T91" "$F/vault" Bash "$HGCL")" AIMYTH_HANDSOFF_RUN=run-hg-newer 2>"$E"); RC=$?
 check "…and its handsoff.py close allowed too" "$RC:$(dec "$OUT")" "0:(silent)"
 OUT=$(hg "$(ptu "$HGL" "$T91" "$F/vault" TaskStop "$HGTS")" 2>"$E"); RC=$?
 check "HG-4 no environment run, the pointer naming run-hg-last for the current lead: TaskStop allowed" "$RC:$(dec "$OUT")" "0:(silent)"
-OUT=$(hg "$(ptu "$HGL" "$T91" "$F/vault" TaskStop "$HGTS")" AIMYTH_HANDSOFF_RUN=run-hg-keyless 2>"$E")
-check "HG-7 (the decision of 2026-11-04) a readable grants file with no limit key, 20 started: no limit, so this lead is not the last, TaskStop denied, the count named" "$(dec "$OUT" | cut -d'|' -f2):$(dec "$OUT" | grep -c "TaskStop passes at the hard band only for the run's last lead, and this lead is not (successors: 20 started, no limit)")" "deny:1"
-OUT=$(hg "$(ptu "$HGL" "$T91" "$F/vault" Bash "$HGCL")" AIMYTH_HANDSOFF_RUN=run-hg-keyless 2>"$E")
-check "…and its handsoff.py close is denied the same way" "$(dec "$OUT" | cut -d'|' -f2):$(dec "$OUT" | grep -c "handsoff.py close passes at the hard band only for the run's last lead, and this lead is not (successors: 20 started, no limit)")" "deny:1"
+OUT=$(hg "$(ptu "$HGL" "$T91" "$F/vault" TaskStop "$HGTS")" AIMYTH_HANDSOFF_RUN=run-hg-keyless 2>"$E"); RC=$?
+check "HG-7 (the decision of 2026-11-04) a readable grants file with no limit key, 20 started, a run with no limit (the default): TaskStop allowed by silence, exit 0 [G1]" "$RC:$(dec "$OUT")" "0:(silent)"
+check "…its stderr note is the judgement note alone, naming no successor count and no grants file (none is read) [G1]" "$(grep -c -F "TaskStop $HGNOTE" "$E"):$(grep -c -E 'successors|grants file|max_successors' "$E")" "1:0"
+OUT=$(hg "$(ptu "$HGL" "$T91" "$F/vault" Bash "$HGCL")" AIMYTH_HANDSOFF_RUN=run-hg-keyless 2>"$E"); RC=$?
+check "…and its handsoff.py close allowed too, the owner's case: a lead of a run with no limit closes by judgement [G1]" "$RC:$(dec "$OUT")" "0:(silent)"
 OUT=$(hg "$(ptu "$HGL" "$T91" "$F/vault" Bash '{"command":"python3 handsoff.py handoff --run r --final"}')" AIMYTH_HANDSOFF_RUN=run-hg-keyless 2>"$E"); RC=$?
 check "…the hand-over itself stays open at that height" "$RC:$(dec "$OUT")" "0:(silent)"
 OUT=$(hg "$(ptu "$HGL" "$T91" "$F/vault" TaskStop "$HGTS")" AIMYTH_HANDSOFF_RUN=run-hg-keyless AIMYTH_MAX_SUCCESSORS=20 2>"$E"); RC=$?
-check "HG-7's control (build review RV-CAP finding F5) the same keyless file under an environment limit of 20, 20 used: a decided limit, so the current lead's TaskStop is allowed" "$RC:$(dec "$OUT")" "0:(silent)"
-check "…its stderr note names the environment and the keyless file as the limit's source" "$(grep -c "TaskStop allowed for the run's last lead (successors: 20 of 20 started, none left (AIMYTH_MAX_SUCCESSORS=20 (the grants file: readable, no max_successors key))" "$E")" "1"
+check "HG-7 the same keyless file under an environment limit of 20, 20 used: TaskStop allowed, the limit never read" "$RC:$(dec "$OUT")" "0:(silent)"
+check "…its stderr note names no environment limit (none is read), only the judgement note" "$(grep -c 'AIMYTH_MAX_SUCCESSORS' "$E"):$(grep -c -F "TaskStop $HGNOTE" "$E")" "0:1"
 OUT=$(hg "$(ptu "$HGL" "$T91" "$F/vault" Bash "$HGCL")" AIMYTH_HANDSOFF_RUN=run-hg-keyless AIMYTH_MAX_SUCCESSORS=20 2>"$E"); RC=$?
 check "…and its handsoff.py close is allowed too" "$RC:$(dec "$OUT")" "0:(silent)"
-OUT=$(hg "$(ptu "$HGL" "$T91" "$F/vault" TaskStop "$HGTS")" AIMYTH_HANDSOFF_RUN=run-hg-badval AIMYTH_MAX_SUCCESSORS=20 2>"$E")
-check "HG-8 (RV-CAP F5) an unusable max_successors value at 20 of the environment's 20: undecided, so TaskStop is denied, the fault named" "$(dec "$OUT" | cut -d'|' -f2):$(dec "$OUT" | grep -c "could not be read (successors: 20 of 20 started, none left on a fallback cap.*the grants file is readable, unusable max_successors value 'six')")" "deny:1"
-OUT=$(hg "$(ptu "$HGL" "$T91" "$F/vault" Bash "$HGCL")" AIMYTH_HANDSOFF_RUN=run-hg-bad20 AIMYTH_MAX_SUCCESSORS=20 2>"$E")
-check "…an unreadable grants file at 20 of 20: handsoff.py close denied, undecided, the fault named" "$(dec "$OUT" | cut -d'|' -f2):$(dec "$OUT" | grep -c 'could not be read (successors: 20 of 20 started, none left on a fallback cap.*the grants file is unreadable (')" "deny:1"
-OUT=$(hg "$(ptu "$HGL" "$T91" "$F/vault" TaskStop "$HGTS")" AIMYTH_HANDSOFF_RUN=run-hg-badval 2>"$E")
-check "…the same unusable value with no environment limit: still undecided, so the deny stands" "$(dec "$OUT" | cut -d'|' -f2):$(dec "$OUT" | grep -c "could not be read (successors: 20 started, no limit.*the grants file is readable, unusable max_successors value 'six'")" "deny:1"
+OUT=$(hg "$(ptu "$HGL" "$T91" "$F/vault" TaskStop "$HGTS")" AIMYTH_HANDSOFF_RUN=run-hg-badval AIMYTH_MAX_SUCCESSORS=20 2>"$E"); RC=$?
+check "HG-8 an unusable max_successors value at 20 of the environment's 20: TaskStop allowed, the value never read [G5]" "$RC:$(dec "$OUT")" "0:(silent)"
+OUT=$(hg "$(ptu "$HGL" "$T91" "$F/vault" Bash "$HGCL")" AIMYTH_HANDSOFF_RUN=run-hg-bad20 AIMYTH_MAX_SUCCESSORS=20 2>"$E"); RC=$?
+check "…an unreadable grants file at 20 of 20: handsoff.py close allowed [G5]" "$RC:$(dec "$OUT")" "0:(silent)"
+OUT=$(hg "$(ptu "$HGL" "$T91" "$F/vault" TaskStop "$HGTS")" AIMYTH_HANDSOFF_RUN=run-hg-badval 2>"$E"); RC=$?
+check "…the same unusable value with no environment limit: TaskStop allowed [G5]" "$RC:$(dec "$OUT")" "0:(silent)"
 OUT=$(hg "$(ptu "$HGL" "$T91" "$F/vault" Read "$RD")" AIMYTH_HANDSOFF_RUN=run-hg-last 2>"$E")
-check "HG-5 the last lead at 91 %: a Read is still denied, the static last-lead sentence in its reason" "$(dec "$OUT" | cut -d'|' -f2):$(dec "$OUT" | grep -c -F "$LASTLEAD")" "deny:1"
+check "HG-5 at 91 %: a Read is still denied, its reason naming TaskStop and handsoff.py close as the lead's choice by judgement, recorded in a decision line [G2]" "$(dec "$OUT" | cut -d'|' -f2):$(dec "$OUT" | grep -c -F "$JUDGE")" "deny:1"
 check "…and leg o's pattern still matches that reason" "$(dec "$OUT" | grep -c 'hands-off hard band: context 182,000 tokens (91 % of 200k), at or above the 90 % edge.*handsoff.py handoff, handsoff.py successor, handsoff.py boundary, handsoff.py ledger')" "1"
+check "…the reason keeps handing over as the default [G2]" "$(dec "$OUT" | grep -c -F 'Hand over by default: write the hand-off now and end the session.')" "1"
+check "…and the last-lead sentence is gone from it (control: the same grep finds it planted) [G2]" "$(dec "$OUT" | grep -c -F "$LASTLEAD"):$(printf '%s\n' "x $LASTLEAD y" | grep -c -F "$LASTLEAD")" "0:1"
+# HB-2: the reason says where a lead records why — a decision line on the run record, through
+# `handsoff.py decision` — and that call passes at the hard band, since a reason naming a call the
+# same gate refuses could not be followed; the subcommands whose names begin the same stay denied.
+check "HB-2 the reason names the decision line on the run record as where a lead records why, with its command [G2]" "$(dec "$OUT" | grep -c -F 'recording why in a decision line on the run record: handsoff.py decision --run <run> --phase <item> --what <why> --grant <grant>.')" "1"
+check "…and no longer says the reason is recorded in the close (control: the same grep finds it planted) [G2]" "$(dec "$OUT" | grep -c -F 'recording why in the close'):$(printf '%s\n' 'x, recording why in the close.' | grep -c -F 'recording why in the close')" "0:1"
+NA9=$(hgcount allow-hard-band); ND9=$(hgcount deny)
+OUT=$(hg "$(ptu "$HGX" "$T91" "$F/vault" Bash "$HGDEC")" AIMYTH_HANDSOFF_RUN=run-hg-keyless 2>"$E"); RC=$?
+check "…the decision line it names passes at 91 %, in silence, nothing on stderr, no events line [G2]" "$RC:$(dec "$OUT"):$(wc -c < "$E" | tr -d ' '):$(( $(hgcount allow-hard-band) - NA9 )):$(( $(hgcount deny) - ND9 ))" "0:(silent):0:0:0"
+HBR=""
+for c in decisions-read decisions-ack; do
+  OUT=$(hg "$(ptu "$HGX" "$T91" "$F/vault" Bash '{"command":"python3 handsoff.py '"$c"' --run run-hg-keyless"}')" AIMYTH_HANDSOFF_RUN=run-hg-keyless 2>"$E")
+  HBR="$HBR $c:$(dec "$OUT" | cut -d'|' -f2)"
+done
+check "…while decisions-read and decisions-ack, whose names begin the same, stay denied [G2]" "$HBR" " decisions-read:deny decisions-ack:deny"
+# HB-1: every other call at the hard band keeps the deny — other tools, other Bash commands, a Bash
+# call with no command, and tool names that only resemble TaskStop (the match is exact).
+NA5=$(hgcount allow-hard-band); ND5=$(hgcount deny); HBD=""; HBJ=0
+for spec in 'Read|{"file_path":"x","limit":10}' 'Edit|{"file_path":"x"}' 'Write|{"file_path":"x"}' 'Agent|{"prompt":"p"}' 'TaskOutput|{"task_id":"t1"}' 'Bash|{"command":"ls -la"}' 'Bash|{}' 'Bash|{"command":"python3 handsoff.py gate --to item2"}' 'taskstop|{"task_id":"t1"}' 'TaskStopAll|{"task_id":"t1"}' 'mcp__x__TaskStop|{"task_id":"t1"}'; do
+  t=${spec%%|*}; j=${spec#*|}
+  OUT=$(hg "$(ptu "$HGX" "$T91" "$F/vault" "$t" "$j")" AIMYTH_HANDSOFF_RUN=run-hg-keyless 2>"$E")
+  HBD="$HBD $t:$(dec "$OUT" | cut -d'|' -f2)"
+  HBJ=$(( HBJ + $(dec "$OUT" | grep -c -F "$JUDGE") ))
+done
+check "HB-1 at 91 % every other call is still denied: other tools, other Bash commands, a call with no command, near-miss tool names [G2]" "$HBD" " Read:deny Edit:deny Write:deny Agent:deny TaskOutput:deny Bash:deny Bash:deny Bash:deny taskstop:deny TaskStopAll:deny mcp__x__TaskStop:deny"
+check "…each of the eleven reasons names the two choices by judgement [G2]" "$HBJ" "11"
+check "…eleven deny lines and no allow-hard-band line [G2, G4]" "$(( $(hgcount deny) - ND5 )):$(( $(hgcount allow-hard-band) - NA5 ))" "11:0"
 OUT=$(hg "$(ptu "$HGX" "$T85" "$F/vault" TaskStop "$HGTS")" AIMYTH_HANDSOFF_RUN=run-hg-more 2>"$E")
 check "HG-5 at 85 %: TaskStop is silent with nothing on stderr (nothing imported)" "$(dec "$OUT"):$(wc -c < "$E" | tr -d ' ')" "(silent):0"
+NA6=$(hgcount allow-hard-band); ND6=$(hgcount deny)
+OUT=$(hg "$(ptu "$HGX" "$T85" "$F/vault" Bash "$HGCL")" AIMYTH_HANDSOFF_RUN=run-hg-more 2>"$E")
+check "HB-3 at 85 %: handsoff.py close is silent with nothing on stderr [G3]" "$(dec "$OUT"):$(wc -c < "$E" | tr -d ' ')" "(silent):0"
+OUT=$(hg "$(ptu "$HGX" "$T50" "$F/vault" TaskStop "$HGTS")" 2>"$E")
+check "…at 50 %: TaskStop too [G3]" "$(dec "$OUT"):$(wc -c < "$E" | tr -d ' ')" "(silent):0"
+OUT=$(hg "$(ptu "$HGX" "$T85" "$F/vault" Edit '{"file_path":"x"}')" 2>"$E")
+check "…at 85 %: an Edit stays untouched [G3]" "$(dec "$OUT"):$(wc -c < "$E" | tr -d ' ')" "(silent):0"
+OUT=$(hg "$(ptu "$HGX" "$T85" "$F/vault" Read "$RD")" 2>"$E")
+check "…at 85 %: the read bound is unchanged, an unbounded Read denied with the bound's own reason, not the hard band's [G3]" "$(dec "$OUT" | cut -d'|' -f2):$(dec "$OUT" | grep -c 'bounded reads only above 80 %'):$(dec "$OUT" | grep -c -F "$JUDGE")" "deny:1:0"
+check "…below the hard band no allow-hard-band line; the one deny is that Read's [G3, G4]" "$(( $(hgcount allow-hard-band) - NA6 )):$(( $(hgcount deny) - ND6 ))" "0:1"
+OUT=$(printf '%s' "$(ptu "$HGX" "$T91" "$F/vault" TaskStop "$HGTS")" | env AIMYTH_HANDSOFF= LLM_WIKI_STORE="$HGSTORE" AIMYTH_PROJECTS_DIR="$F/projects" AIMYTH_STATE_DIR="$GS" AIMYTH_CONTEXT_WINDOW=200000 "$PY" -B "$HGO" 2>"$E")
+check "…unarmed at 91 %: TaskStop silent, nothing on stderr, no events line [G3]" "$(dec "$OUT"):$(wc -c < "$E" | tr -d ' '):$(( $(hgcount allow-hard-band) - NA6 ))" "(silent):0:0"
+NA7=$(hgcount allow-hard-band)
 for c in handoff successor boundary ledger; do
   OUT=$(hg "$(ptu "$HGX" "$T91" "$F/vault" Bash '{"command":"python3 handsoff.py '"$c"' --run r"}')" AIMYTH_HANDSOFF_RUN=run-hg-more 2>"$E")
   check "HG-5 at 91 %: handsoff.py $c still silent with nothing on stderr" "$(dec "$OUT"):$(wc -c < "$E" | tr -d ' ')" "(silent):0"
 done
+check "…the four close-out commands write no allow-hard-band line, as before [G4]" "$(( $(hgcount allow-hard-band) - NA7 ))" "0"
+# HB-5: when the band cannot be read the gate keeps its premise-failure path — silence and the
+# premise on stderr, the rule its docstring states (a broken premise must never block an attended
+# session) — and never the hard band's allowance: no allowance note and no allow-hard-band line.
+# The control is the same unreadable transcript made readable again, which does write one.
+NA8=$(hgcount allow-hard-band)
+OUT=$(hg "$(ptu "$HGX" "$F/projects/proj/absent.jsonl" "$F/vault" TaskStop "$HGTS")" 2>"$E"); RC=$?
+check "HB-5 no transcript yet: TaskStop takes the premise path, exit 0, silent, the premise named, no allowance note [G5]" "$RC:$(dec "$OUT"):$(grep -c 'premise failure: transcript missing; allowing TaskStop' "$E"):$(grep -c 'choice by judgement' "$E")" "0:(silent):1:0"
+OUT=$(hg "$(ptu "$HGX" "$F/projects/proj/nousage.jsonl" "$F/vault" Bash "$HGCL")" 2>"$E"); RC=$?
+check "…no usage record: the close the same, its premise named [G5]" "$RC:$(dec "$OUT"):$(grep -c 'premise failure: no qualifying usage record in the tail; allowing Bash' "$E"):$(grep -c 'choice by judgement' "$E")" "0:(silent):1:0"
+cp "$T91" "$F/hg-proj/proj/ctx-unreadable.jsonl"; chmod 000 "$F/hg-proj/proj/ctx-unreadable.jsonl"
+[ -r "$F/hg-proj/proj/ctx-unreadable.jsonl" ] && { echo "PROBE FAILED: a mode-000 transcript is still readable here (running as root?)"; exit 2; }
+OUT=$(hg "$(ptu "$HGX" "$F/hg-proj/proj/ctx-unreadable.jsonl" "$F/vault" TaskStop "$HGTS")" AIMYTH_PROJECTS_DIR="$F/hg-proj" 2>"$E"); RC=$?
+check "…a transcript that cannot be read (mode 000): exit 0, silent, the error named on stderr, no allowance note [G5]" "$RC:$(dec "$OUT"):$(grep -c 'PermissionError' "$E"):$(grep -c 'choice by judgement' "$E")" "0:(silent):1:0"
+OUT=$(hg "$(ptu "$HGX" "$F/hg-proj/proj/ctx-unreadable.jsonl" "$F/vault" Read "$RD")" AIMYTH_PROJECTS_DIR="$F/hg-proj" 2>"$E"); RC=$?
+check "…and a Read there takes the same path, the existing fail-open, not a deny [G5]" "$RC:$(dec "$OUT"):$(grep -c 'PermissionError' "$E")" "0:(silent):1"
+OUT=$(printf '%s' "$(ptu "$HGX" "$T91" "$F/vault" TaskStop "$HGTS")" | env AIMYTH_HANDSOFF=1 AIMYTH_STATE_DIR="$GS" AIMYTH_PROJECTS_DIR="$F/projects" AIMYTH_CONTEXT_WINDOW=200000 "$PY" -B "$F/gatealone/handsoff-gate.py" 2>"$E"); RC=$?
+check "…the watermark module absent: TaskStop silent, the premise named, no allowance note [G5]" "$RC:$(dec "$OUT"):$(grep -c 'premise failure: watermark module unavailable' "$E"):$(grep -c 'choice by judgement' "$E")" "0:(silent):1:0"
+OUT=$(hg "$(ptu "$HGX" "$T91" "$F/vault" TaskStop "$HGTS")" AIMYTH_BANDS=60,80 2>"$E"); RC=$?
+check "…two edges configured, so no hard band: TaskStop silent, the missing edge named, no allowance note [G5]" "$RC:$(dec "$OUT"):$(grep -c 'carry no third edge' "$E"):$(grep -c 'choice by judgement' "$E")" "0:(silent):1:0"
+check "…none of those five calls wrote an allow-hard-band line [G5, G4]" "$(( $(hgcount allow-hard-band) - NA8 ))" "0"
+chmod 600 "$F/hg-proj/proj/ctx-unreadable.jsonl"
+OUT=$(hg "$(ptu "$HGX" "$F/hg-proj/proj/ctx-unreadable.jsonl" "$F/vault" TaskStop "$HGTS")" AIMYTH_PROJECTS_DIR="$F/hg-proj" 2>"$E"); RC=$?
+check "…control: the same transcript made readable gives the allowance, its note and one allow-hard-band line [G5]" "$RC:$(dec "$OUT"):$(grep -c -F "TaskStop $HGNOTE" "$E"):$(( $(hgcount allow-hard-band) - NA8 ))" "0:(silent):1:1"
+OUT=$(hg "$(ptu "$HGX" "$T91" "$F/vault" Read "$RD200")" AIMYTH_BANDS=ninety 2>"$E")
+check "…an unparseable AIMYTH_BANDS falls back to the default edges, named, so the hard band holds: a Read denied [G5]" "$(dec "$OUT" | cut -d'|' -f2):$(grep -c "AIMYTH_BANDS='ninety' invalid; using 60,80,90" "$E")" "deny:1"
+OUT=$(hg "$(ptu "$HGX" "$T91" "$F/vault" TaskStop "$HGTS")" AIMYTH_BANDS=ninety 2>"$E"); RC=$?
+check "…and TaskStop there is the hard band's allowance [G5]" "$RC:$(dec "$OUT"):$(grep -c -F "TaskStop $HGNOTE" "$E")" "0:(silent):1"
+OUT=$(hg "$(ptu "$HGX" "$T91" "$F/vault" TaskStop "$HGTS")" AIMYTH_STATE_DIR="$F/state/gate-blocked/sub" 2>"$E"); RC=$?
+check "…an events.log that cannot be written does not withdraw the allowance: silent, the failed append on stderr [G4]" "$RC:$(dec "$OUT"):$(grep -c 'events.log append failed' "$E")" "0:(silent):1"
+check "HG-6 the gate imported nothing from the delegate skill across o3: the sentinel handsoff.py and lane.py never ran [G6]" "$(if [ -e "$HGSENT" ]; then wc -l < "$HGSENT" | tr -d ' '; else echo 0; fi)" "0"
+check "…its source holds no last-lead read: no last_lead, LAST_LEAD, allow-last-lead, contextlib or \"skills\" path [G6]" "$(grep -c -E 'last_lead|LAST_LEAD|allow-last-lead|contextlib|"skills"' "$HG")" "0"
+check "…positive control: the same grep finds a planted line of the old read" "$(printf 'x\n    path = os.path.join(HERE, os.pardir, "skills", "delegate", "handsoff.py")\n' | grep -c -E 'last_lead|LAST_LEAD|allow-last-lead|contextlib|"skills"')" "1"
 manifest "$HGSTORE" > "$F/hg-store.after"
 manifest "$GS" | grep -v '/events.log$' > "$F/hg-state.after"
 ls -la "$HGDEL" "$HGDEL/__pycache__" 2>&1 | grep -v '^total ' | awk '{print $1, $5, $NF}' > "$F/hg-del.after"
@@ -723,6 +821,14 @@ check "…the state directory too, events.log's appends aside" "$(cmp -s "$F/hg-
 check "…the delegate folder's listing, its __pycache__ included, is unchanged (no bytecode from the import)" "$(cmp -s "$F/hg-del.before" "$F/hg-del.after" && echo same || echo differ)" "same"
 check "…and no __pycache__ appeared beside the hook copy" "$(find "$F/hookcopy" -name '__pycache__' | wc -l | tr -d ' ')" "$(cat "$F/hg-hookcopy.before")"
 check "…positive control: the store manifest sees a planted change" "$(printf 'x\n' >> "$HGSTORE/spawn-records/run-hg-more.jsonl"; manifest "$HGSTORE" | cmp -s "$F/hg-store.before" - && echo same || echo differ)" "differ"
+SENT0=$(if [ -e "$HGSENT" ]; then wc -l < "$HGSENT" | tr -d ' '; else echo 0; fi)
+"$PY" -B -c 'import importlib.util, sys
+s = importlib.util.spec_from_file_location("sentinel_probe", sys.argv[1]); m = importlib.util.module_from_spec(s)
+try:
+    s.loader.exec_module(m)
+except RuntimeError:
+    pass' "$HGDEL/handsoff.py"
+check "…positive control: executing the sentinel handsoff.py does write its line [G6]" "$(( $(if [ -e "$HGSENT" ]; then wc -l < "$HGSENT" | tr -d ' '; else echo 0; fi) - SENT0 ))" "1"
 
 echo "== p. head-fence: unarmed silence, the grant file, the run pointer, N7's deny and its exemption =="
 HF="$HOOKS/head-fence.py"
@@ -1042,7 +1148,7 @@ def watermark(context, overrides=None, sid="attended-test", path=None):
     output, error = call("context-watermark.py", context, overrides, sid, path=path)
     if "additionalContext" not in output:
         raise RuntimeError("watermark gave no line: " + error)
-    return output["additionalContext"].rsplit(" · ", 1)[-1], error
+    return output["additionalContext"].split("\n")[0].rsplit(" · ", 1)[-1], error
 
 def gate(context=None, overrides=None, sid="attended-test", path=None, ti=None):
     output, error = call("handsoff-gate.py", context, overrides, sid, path=path, ti=ti)
@@ -1053,10 +1159,12 @@ legacy = ("ok", "write the hand-off document at the next item boundary",
           "hands-off gate's fit check allows it (an attended session starts nothing new)",
           "hard band: write the hand-off now and end the session")
 full = ("full close-out now: 50,000 tokens remain under the 950,000-token belt; run the "
-        "cross-reflection with --yes and record accepted items first, then run the "
+        "cross-reflection with --yes, where the session carried a ruling of the owner's or an "
+        "event, and record accepted items first, then run the "
         "follow-up check over owner turns after the reflection's copy, then update the "
         "calendar only if a dated item was made or changed, then write the hand-off "
-        "and give the next prompt last; stay under the belt")
+        "and give the next prompt last; that order is the default, and another the "
+        "moment needs is named with its reason; stay under the belt")
 stop = ("950,000-token belt reached: update the hand-off document and, if the close is pending, "
         "its calendar line; then stop")
 
@@ -1071,9 +1179,10 @@ def short(remaining):
             "close-out reserve; if the head's share of the close fits, close here in full; if "
             "not, short close: write the hand-off, the next prompt and a calendar line dated "
             "today naming the pending close; the next session runs the cross-reflection over "
-            "the saved transcript and the calendar first, then checks its prompt against both "
-            "before any work; the rest of the close it runs follows CUSTOMISATION.md's "
-            "closing order, follow-up check included" % format(remaining, ","))
+            "the saved transcript and the calendar where the closing order makes one due, before "
+            "its other work by default or beside or after it, then checks its prompt against "
+            "both before acting on it; the rest of the close it runs follows CUSTOMISATION.md's "
+            "closing order" % format(remaining, ","))
 
 try:
     source = (readonly / "context-watermark.py").read_text()
@@ -1199,7 +1308,7 @@ try:
     # an unchanged figure, a positive control) sits beside its changed twin at the same reading.
     def line_of(context, overrides=None, sid="attended-test"):
         output, error = call("context-watermark.py", context, overrides, sid)
-        return output.get("additionalContext", ""), error
+        return output.get("additionalContext", "").split("\n")[0], error   # the context line
 
     check("r12a attended 300,000 (30 %): the fit sum where the old path said ok",
           watermark(300000), (fit(300000), ""))
@@ -1448,6 +1557,110 @@ OUT=$(gate "$(ptu "$SA" "$TD91" "$F/vault" Read "$RD")" AIMYTH_HANDSOFF=1 AIMYTH
 check "w7 must measure: armed at 91 % with a login folder named and the transcript under ~/.claude/projects, the hard band denies the Read" "$(dec "$OUT" | cut -d'|' -f2)" "deny"
 OUT=$(wm "$(ups s "$T91" x)" AIMYTH_PROJECTS_DIR= CLAUDE_CONFIG_DIR="$WLOGIN")
 check "w8 must not: with a login folder named, a transcript under neither root is still foreign" "$(ctxof "$OUT")" "UserPromptSubmit|context: unmetered (path outside the projects dir)"
+
+echo "== x. the window from the user's Claude Code settings: modelSettings.<model>.autoCompactWindow, else the top-level key; it lowers today's rule and never raises it (the cut near 370,000 tokens on 3 December 2026) =="
+# Fixtures live under $F/xcc, outside the read-only manifest. Each leg names its own settings
+# folder through CLAUDE_CONFIG_DIR; HOME is the ambient fixture home, so no live file is read.
+XC="$F/xcc"; XE="$XC/stderr.txt"; mkdir -p "$XC/projects/proj"
+XF="$XC/projects/proj/fable.jsonl"; "$PY" -B "$F/mk.py" model "$XF" 370000 claude-fable-5-2 >/dev/null
+XF1="$XC/projects/proj/fable-1m.jsonl"; "$PY" -B "$F/mk.py" model "$XF1" 370000 'claude-fable-5-2[1m]' >/dev/null
+XFD="$XC/projects/proj/fable-dated.jsonl"; "$PY" -B "$F/mk.py" model "$XFD" 370000 claude-fable-5-2-20261120 >/dev/null
+xset(){ mkdir -p "$XC/$1"; printf '%s' "$2" > "$XC/$1/settings.json"; }   # xset <case> <file text>
+wmx(){ c="$1"; t="$2"; shift 2; wm "$(ups sid-x-8888 "$t" x)" AIMYTH_PROJECTS_DIR="$XC/projects" CLAUDE_CONFIG_DIR="$XC/$c" ${1+"$@"} 2>"$XE"; }
+ofw(){ ctxof "$1" | sed 's/.*tokens (\([^)]*\)).*/\1/'; }   # "37 % of 1M"
+FAB='"claude-fable-5-2"'
+xset one "{\"modelSettings\":{$FAB:{\"autoCompactWindow\":1000000}}}"
+OUT=$(wmx one "$XF"); RC=$?
+check "x1 setting 1,000,000 for the session's model: the count reads 1M, attended fit text, exit 0" "$RC:$(ofw "$OUT"):$(ctxof "$OUT" | grep -c 'fit: new work only if 370,000 now')" "0:37 % of 1M:1"
+xset low "{\"modelSettings\":{$FAB:{\"autoCompactWindow\":400000}}}"
+OUT=$(wmx low "$XF")
+check "x2 must lower: 400,000 for the session's model reads 400k, and 370,000 is the hard band (the 3 December cut)" "$(ofw "$OUT"):$(ctxof "$OUT" | grep -c "$BAND3")" "92 % of 400k:1"
+xset other "{\"modelSettings\":{\"claude-opus-5-5\":{\"autoCompactWindow\":400000}}}"
+OUT=$(wmx other "$XF")
+check "x3 key absent for the session's model (another model's 400,000 only): today's 1M" "$(ofw "$OUT")" "37 % of 1M"
+xset nokey '{"theme":"dark","modelSettings":{"claude-fable-5-2":{"effortLevel":"high"}}}'
+OUT=$(wmx nokey "$XF")
+check "x4 no autoCompactWindow anywhere in the file: today's 1M, nothing on stderr" "$(ofw "$OUT"):$(wc -c < "$XE" | tr -d ' ')" "37 % of 1M:0"
+mkdir -p "$XC/none"
+OUT=$(wmx none "$XF"); RC=$?
+check "x5 settings file missing: exit 0, a metered line, today's 1M, nothing on stderr" "$RC:$(ofw "$OUT"):$(wc -c < "$XE" | tr -d ' ')" "0:37 % of 1M:0"
+for xc in 'notjson|{"modelSettings":' 'array|[1000000]' 'string|"400000"' 'msarray|{"modelSettings":[400000]}' 'entrylist|{"modelSettings":{"claude-fable-5-2":[400000]}}'; do
+  xn="${xc%%|*}"; xset "$xn" "${xc#*|}"
+  OUT=$(wmx "$xn" "$XF"); RC=$?
+  check "x6 malformed file ($xn): no crash, exit 0, today's 1M" "$RC:$(ofw "$OUT")" "0:37 % of 1M"
+done
+check "x6 …the unparseable file is named on stderr" "$(OUT=$(wmx notjson "$XF"); grep -c 'settings .* unreadable (JSONDecodeError); window unchanged' "$XE")" "1"
+mkdir -p "$XC/deep"; "$PY" -B -c 'import sys; open(sys.argv[1], "w").write("[" * 200000)' "$XC/deep/settings.json"
+OUT=$(wmx deep "$XF"); RC=$?
+check "x7 a file nested past the parser's recursion limit: no crash (a metered line still prints), today's 1M" "$RC:$(ofw "$OUT"):$(grep -c 'RecursionError' "$XE")" "0:37 % of 1M:1"
+for xc in 'str|"1M"' 'small|50000' 'bool|true' 'neg|-5' 'nan|NaN' 'inf|1e309' 'null|null' 'big|2000000' 'auto|"auto"'; do
+  xn="${xc%%|*}"; xset "v$xn" "{\"modelSettings\":{$FAB:{\"autoCompactWindow\":${xc#*|}}}}"
+  OUT=$(wmx "v$xn" "$XF"); RC=$?
+  check "x8 value $xn for the session's model never raises the window above today's 1M, exit 0" "$RC:$(ofw "$OUT")" "0:37 % of 1M"
+done
+xset fall "{\"autoCompactWindow\":400000,\"modelSettings\":{$FAB:{\"autoCompactWindow\":50000}}}"
+OUT=$(wmx fall "$XF")
+check "x9 must lower: an invalid model entry falls back to the top-level 400,000" "$(ofw "$OUT")" "92 % of 400k"
+xset top '{"autoCompactWindow":500000}'
+OUT=$(wmx top "$XF")
+check "x10 must lower: the top-level 500,000 with no model entry reads 500k" "$(ofw "$OUT")" "74 % of 500k"
+xset over "{\"autoCompactWindow\":400000,\"modelSettings\":{$FAB:{\"autoCompactWindow\":1000000}}}"
+OUT=$(wmx over "$XF")
+check "x11 the model's entry wins over the top-level key in the same file (settings reference): 1M" "$(ofw "$OUT")" "37 % of 1M"
+xset autotop "{\"autoCompactWindow\":400000,\"modelSettings\":{$FAB:{\"autoCompactWindow\":\"auto\"}}}"
+OUT=$(wmx autotop "$XF")
+check "x12 a model entry of \"auto\" decides for that model (Claude Code's own default, unknown here): today's 1M, a named residual" "$(ofw "$OUT")" "37 % of 1M"
+OUT=$(wmx low "$XF1")
+check "x13 must lower: the [1m] model id matches the canonical entry" "$(ofw "$OUT")" "92 % of 400k"
+OUT=$(wmx low "$XFD")
+check "x14 must lower: a date-suffixed model id matches the canonical entry" "$(ofw "$OUT")" "92 % of 400k"
+OUT=$(wmx one "$XF" AIMYTH_CONTEXT_WINDOW=300000)
+check "x15 AIMYTH_CONTEXT_WINDOW below the setting still lowers it: 300k" "$(ofw "$OUT")" "123 % of 300k"
+OUT=$(wmx one "$XF" AIMYTH_CONTEXT_WINDOW=2000000)
+check "x16 a setting of 1M caps a larger AIMYTH_CONTEXT_WINDOW: 1M" "$(ofw "$OUT")" "37 % of 1M"
+mkdir -p "$XC/xhome/.claude"; printf '%s' "{\"modelSettings\":{$FAB:{\"autoCompactWindow\":400000}}}" > "$XC/xhome/.claude/settings.json"
+OUT=$(wmx '' "$XF" CLAUDE_CONFIG_DIR= HOME="$XC/xhome")
+check "x17 must lower: with no login folder named, ~/.claude/settings.json under HOME is read" "$(ofw "$OUT")" "92 % of 400k"
+xset login "{\"modelSettings\":{$FAB:{\"autoCompactWindow\":450000}}}"
+OUT=$(wmx login "$XF" HOME="$XC/xhome")
+check "x18 must lower: a login folder named in CLAUDE_CONFIG_DIR is read in place of HOME's" "$(ofw "$OUT")" "82 % of 450k"
+xset locked "{\"modelSettings\":{$FAB:{\"autoCompactWindow\":400000}}}"; chmod 000 "$XC/locked/settings.json"
+OUT=$(wmx locked "$XF"); RC=$?
+check "x19 an unreadable settings file: exit 0, today's 1M, PermissionError named on stderr" "$RC:$(ofw "$OUT"):$(grep -c 'PermissionError' "$XE")" "0:37 % of 1M:1"
+chmod 600 "$XC/locked/settings.json"
+mkdir -p "$XC/isdir/settings.json"
+OUT=$(wmx isdir "$XF"); RC=$?
+check "x20 a directory where the settings file should be: exit 0, today's 1M" "$RC:$(ofw "$OUT")" "0:37 % of 1M"
+OUT=$(env CLAUDE_CONFIG_DIR="$XC/top" "$PY" -B -c 'import importlib.util, sys; sys.dont_write_bytecode = True; s = importlib.util.spec_from_file_location("cw", sys.argv[1]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); print(m.window(), m.window("claude-fable-5-2"))' "$WM")
+check "x21 importers' window() with no model keeps working and reads only the top-level key" "$OUT" "500000 500000"
+OUT=$(env CLAUDE_CONFIG_DIR="$XC/low" "$PY" -B -c 'import importlib.util, sys; sys.dont_write_bytecode = True; s = importlib.util.spec_from_file_location("cw", sys.argv[1]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); print(m.window(), m.window("claude-fable-5-2"))' "$WM")
+check "x22 …and a model entry is read only for its model" "$OUT" "1000000 400000"
+OUT=$(wmx one "$XF" CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000); RC=$?
+check "x23 must lower: CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000 under a 1M setting reads 400k, the hard band, exit 0" "$RC:$(ofw "$OUT"):$(ctxof "$OUT" | grep -c "$BAND3")" "0:92 % of 400k:1"
+for xc in '450k|82 % of 450k' '0.45M|82 % of 450k' '200|370 % of 100k' '2M|37 % of 1M' ' |37 % of 1M'; do
+  OUT=$(wmx one "$XF" CLAUDE_CODE_AUTO_COMPACT_WINDOW="${xc%%|*}")
+  check "x24 the variable at '${xc%%|*}' (suffixes, a bare count read as tokens and raised to the 100k minimum, never above today's 1M, blank as unset)" "$(ofw "$OUT")" "${xc#*|}"
+done
+for xv in 'auto' '1e6' 'NaN' '400,000' 'inf'; do
+  OUT=$(wmx one "$XF" CLAUDE_CODE_AUTO_COMPACT_WINDOW="$xv"); RC=$?
+  check "x25 an unusable variable '$xv': exit 0, today's 1M, named on stderr" "$RC:$(ofw "$OUT"):$(grep -c 'CLAUDE_CODE_AUTO_COMPACT_WINDOW is not a token count' "$XE")" "0:37 % of 1M:1"
+done
+OUT=$(env CLAUDE_CONFIG_DIR="$XC/low" CLAUDE_CODE_AUTO_COMPACT_WINDOW=300k "$PY" -B -c 'import importlib.util, sys; sys.dont_write_bytecode = True; s = importlib.util.spec_from_file_location("cw", sys.argv[1]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); print(m.window(), m.window("claude-fable-5-2"))' "$WM")
+check "x26 importers' window() takes the variable too, and the lowest of setting and variable wins" "$OUT" "300000 300000"
+XN='window assumed 1M: no auto-compact window set for claude-fable-5-2; Claude Code may compact near 400K'
+OUT=$(wmx none "$XF"); RC=$?; ONONE="$OUT"
+check "x27 must note: no source names the window for the session's model: the note on a second line, the figure still 37 % of 1M, exit 0" "$RC:$(ofw "$OUT"):$(ctxnote "$OUT")" "0:37 % of 1M:$XN"
+for xc in 'one|' 'top|' 'low|' 'none|CLAUDE_CODE_AUTO_COMPACT_WINDOW=1M'; do
+  xn="${xc%%|*}"; xv="${xc#*|}"
+  OUT=$(wmx "$xn" "$XF" ${xv:+"$xv"})
+  check "x28 must not note: a source names the window ($xn${xv:+, $xv}); control: the no-source twin carries it" "$(ctxnote "$OUT"):$(ctxnote "$ONONE")" "(none):$XN"
+done
+OUT=$(wmx autotop "$XF")
+check "x29 must note: a model entry of \"auto\" (Claude Code's own default for the model), the figure unchanged" "$(ofw "$OUT"):$(ctxnote "$OUT")" "37 % of 1M:$XN"
+OUT=$(wmx none "$XF" AIMYTH_CONTEXT_WINDOW=300000)
+check "x30 no note where today's rule is at or under 400K (AIMYTH_CONTEXT_WINDOW=300000); control: the 1M twin carries it" "$(ofw "$OUT"):$(ctxnote "$OUT"):$(ctxnote "$ONONE")" "123 % of 300k:(none):$XN"
+OUT=$(wmx one "$XF")
+check "x31 the note never changes the context line: with it (no source) and without it (a 1M setting) the first line is byte-identical" "$([ "$(ctxof "$ONONE")" = "$(ctxof "$OUT")" ] && echo same || echo differ):$(ctxnote "$ONONE")" "same:$XN"
 
 echo "== l. no-write-outside-state-dir: read-only fixtures, planted checkpoints, the sentinel and the real home path are untouched =="
 manifest "$F/projects" "$F/elsewhere" "$F/llm" "$F/llm-win" "$F/llm-big" "$F/role" "$F/vault" "$F/decoy" "$F/handoffs" "$F/mk.py" "$F/stdin-e.json" > "$F/manifest.after"

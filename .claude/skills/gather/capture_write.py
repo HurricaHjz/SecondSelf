@@ -41,6 +41,16 @@ and their derivations sit beside ARTICLE_MIN_WORDS below), whatever
         result, an unreadable, malformed or failed one, a missing capture_probe.py
         and a check that fails to run are stamped not run, never as no loss, and
         none of them, nor anything the check finds, refuses the write
+        An arXiv HTML page (arxiv.org/html/<id>, ar5iv) is written with the paper's PDF
+        captured beside it (ARXIV PAIR below): its write takes --pdf-capture N, the PDF
+        capture's file name beside it, checked to be the same paper's PDF at the same
+        version and recorded as `pdf_capture: N`, or --no-pdf REASON, recorded as
+        `pdf_capture: "none — REASON"`; with neither it is refused. --pdf-file F keeps the
+        PDF F beside its conversion as raw/<slug>.pdf (refused unless F is a PDF).
+    plan --url U [--title T] [--slug S] [--ledger-id ID]
+        prints the captures U is written as, in order, with each one's write command:
+        an arXiv HTML page as its PDF (<slug>-pdf.md + <slug>-pdf.pdf) then the page;
+        any other URL as one capture with no PDF beside it. Writes nothing
     check [--engine E] [--url U]
         reads Markdown on stdin; runs the quality gate only (no write, no
         ledger), the abstract-page rule included when E names the burner tab:
@@ -140,6 +150,155 @@ def slug_from(url, title=None):
     base = title or re.sub(r"^[a-z]+://", "", url)
     s = re.sub(r"[^A-Za-z0-9]+", "-", base).strip("-").lower()[:80].strip("-")
     return s or "capture"
+
+
+# ARXIV PAIR (known-issues 2026-11-09 00:12 c): an arXiv HTML (LaTeXML) page converted to Markdown can
+# print a math-mode number twice and run a table's cells together, and no measure separates such a
+# capture from a clean one, so the route never tries to detect the damage: every arXiv HTML capture is
+# written with the paper's PDF captured beside it, from which the maths and tables are read. The PDF
+# capture is written first, as <slug>-pdf.md with the PDF itself as <slug>-pdf.pdf (--pdf-file); the
+# HTML capture is then written with --pdf-capture <slug>-pdf.md, which this script checks is a capture
+# of the same paper's PDF, at the same version, beside it, and records as `pdf_capture:`. A paper whose
+# PDF cannot be had is written with --no-pdf '<why>', recorded the same way. `plan` prints the pair.
+ARXIV_ID = r"(?P<id>\d{4}\.\d{4,5}|[a-z][a-z\-]*(?:\.[A-Z]{2})?/\d{7})(?P<v>v\d+)?"   # 2606.32032v2, math.GT/0309136
+ARXIV_HTML_PATH = re.compile(r"^/html/" + ARXIV_ID + r"(?:/.*)?$")
+AR5IV_PATH = re.compile(r"^/(?:html|abs)/" + ARXIV_ID + r"(?:/.*)?$")
+ARXIV_PDF_PATH = re.compile(r"^/pdf/" + ARXIV_ID + r"(?:\.pdf)?/?$")
+PDF_MAGIC = b"%PDF-"
+HTML_ENGINE = "curl+markitdown (arXiv HTML)"
+
+
+def _host_path(url):
+    parts = urlsplit(url or "")
+    if parts.scheme not in ("http", "https"):
+        return "", ""
+    return (parts.hostname or "").lower(), parts.path
+
+
+def arxiv_html(url):
+    """(id, version or '') when the URL is an arXiv paper's HTML page — arxiv.org/html/<id>[v<k>] or an
+    ar5iv page — else None."""
+    host, path = _host_path(url)
+    if host in ("arxiv.org", "www.arxiv.org"):
+        m = ARXIV_HTML_PATH.match(path)
+    elif host in ("ar5iv.org", "www.ar5iv.org", "ar5iv.labs.arxiv.org"):
+        m = AR5IV_PATH.match(path)
+    else:
+        return None
+    return (m.group("id"), m.group("v") or "") if m else None
+
+
+def arxiv_pdf(url):
+    """(id, version or '') when the URL is an arXiv paper's PDF (arxiv.org/pdf/<id>[v<k>][.pdf]), else None."""
+    host, path = _host_path(url)
+    m = ARXIV_PDF_PATH.match(path) if host in ("arxiv.org", "www.arxiv.org", "export.arxiv.org") else None
+    return (m.group("id"), m.group("v") or "") if m else None
+
+
+def capture_plan(url, slug):
+    """The captures a URL is written as, in writing order: for an arXiv HTML page the PDF first, then the
+    page; for anything else the one capture. Each row: role, url, md (the raw/ name), and for the PDF its
+    pdf binary's name; the HTML row names the PDF capture it records."""
+    found = arxiv_html(url)
+    if not found:
+        return [{"role": "page", "url": url, "md": f"{slug}.md"}]
+    pid, ver = found
+    pdf = {"role": "pdf", "url": f"https://arxiv.org/pdf/{pid}{ver}", "md": f"{slug}-pdf.md", "pdf": f"{slug}-pdf.pdf"}
+    return [pdf, {"role": "html", "url": url, "md": f"{slug}.md", "pdf_capture": pdf["md"]}]
+
+
+def plan_verb(a):
+    """Print the capture plan for --url (stdout only; nothing written)."""
+    slug = a.slug or slug_from(a.url, a.title)
+    rows = capture_plan(a.url, slug)
+    lid = a.ledger_id or "<id>"
+    if len(rows) == 1:
+        print(f"PLAN {a.url}: one capture, raw/{rows[0]['md']}; no PDF beside it (not an arXiv HTML page)")
+        return
+    pdf, html = rows
+    pid, ver = arxiv_html(a.url)
+    print(f"PLAN arXiv {pid}{ver} HTML: two captures, the PDF first (2 against the budget)")
+    if not ver:
+        print("  warning: the address carries no version, so neither does the PDF's; each serves the latest version "
+              "when fetched, so fetch both now, or plan the versioned address /html/<id>v<k>")
+    print(f"  1 pdf  {pdf['url']} -> raw/{pdf['md']} + raw/{pdf['pdf']}")
+    print(f"         fetch: curl -sL '{pdf['url']}' -o <scratch>/paper.pdf; convert it with pdftotext -layout and with "
+          "markitdown into the scratch folder, score both with ingest's conversion_score.py, keep the better "
+          "(ingest Step 0, Local PDF)")
+    print(f"         write: capture_write.py write --url '{pdf['url']}' --slug '{slug}-pdf' --engine '<the kept copy's engine>' "
+          f"--pdf-file <scratch>/paper.pdf --ledger-id {lid}")
+    print(f"  2 html {html['url']} -> raw/{html['md']}")
+    print(f"         fetch: curl -sL '{html['url']}' -o <scratch>/page.html; python3 -m markitdown <scratch>/page.html")
+    print(f"         write: capture_write.py write --url '{html['url']}' --slug '{slug}' --engine '{HTML_ENGINE}' "
+          f"--pdf-capture '{html['pdf_capture']}' --ledger-id {lid}")
+    print("  a PDF that cannot be had: write the HTML with --no-pdf '<why>' in place of --pdf-capture, and report it")
+
+
+def _frontmatter_value(path, field):
+    """The value of a top-level `field:` in the YAML frontmatter of the file at path, quotes stripped; ''
+    when the file has no frontmatter or no such field."""
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        head = fh.read(65536)
+    if not head.startswith("---"):
+        return ""
+    end = head.find("\n---", 3)
+    if end < 0:
+        return ""
+    m = re.search(rf"(?m)^{re.escape(field)}:[ \t]*(.+?)[ \t]*$", head[:end])
+    return m.group(1).strip().strip("\"'") if m else ""
+
+
+def pdf_pairing(a, dest):
+    """The `pdf_capture:` value for this write, or None when the write takes none; raises ValueError for
+    an arXiv HTML capture given neither flag, and for a --pdf-capture that is not the same paper's PDF
+    capture beside dest."""
+    page = a.url if arxiv_html(a.url) else a.resolved_url
+    html = arxiv_html(page)
+    if not html:
+        if a.pdf_capture is not None or a.no_pdf is not None:
+            raise ValueError("--pdf-capture and --no-pdf belong to an arXiv HTML capture only; "
+                             f"{a.url} is not an arXiv HTML page")
+        return None
+    if a.pdf_capture is not None and a.no_pdf is not None:
+        raise ValueError("--pdf-capture and --no-pdf exclude each other")
+    if a.pdf_file is not None:
+        raise ValueError("--pdf-file keeps a PDF beside its own conversion: pass it with the PDF capture "
+                         "(<slug>-pdf.md), never with the HTML page's")
+    if a.no_pdf is not None:
+        return f'"none — {_one_line(a.no_pdf, limit=None)}"'
+    if a.pdf_capture is None:
+        raise ValueError(f"an arXiv HTML capture is written with the paper's PDF captured beside it: capture "
+                         f"{capture_plan(page, 'x')[0]['url']} first and pass --pdf-capture <its raw/ file name>, "
+                         f"or pass --no-pdf '<why>' when the PDF cannot be had (capture_write.py plan --url '{page}' "
+                         "prints both steps); nothing written")
+    name = a.pdf_capture
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._\-]*\.md", name):
+        raise ValueError(f"--pdf-capture takes the file name of a capture beside this one (letters, digits, '.', '_', "
+                         f"'-', ending .md), not {name!r}")
+    path = os.path.join(os.path.dirname(dest), name)
+    if not os.path.isfile(path):
+        raise ValueError(f"--pdf-capture {name}: no such capture beside raw/{os.path.basename(dest)} "
+                         "(write the PDF capture first); nothing written")
+    addresses = [v for v in (_frontmatter_value(path, f) for f in ("source_url", "resolved_url")) if v]
+    for src in addresses:                           # the row's own URL, or the open copy it was taken from
+        got = arxiv_pdf(src)
+        if got and got[0] == html[0] and (not html[1] or got[1] == html[1]):
+            return name
+    raise ValueError(f"--pdf-capture {name} records {' and '.join(addresses) or 'no source_url'}, which is not the "
+                     f"PDF of arXiv {html[0]}{html[1]}; nothing written")
+
+
+def read_pdf_file(path):
+    """The bytes of --pdf-file, refused unless they are a PDF (the %PDF- signature in the first 1,024
+    bytes, where readers look for it)."""
+    try:
+        with open(path, "rb") as fh:
+            data = fh.read()
+    except OSError as exc:
+        raise ValueError(f"--pdf-file {path}: cannot read it ({exc})")
+    if PDF_MAGIC not in data[:1024]:
+        raise ValueError(f"--pdf-file {path} is not a PDF (no %PDF- signature); nothing written")
+    return data
 
 
 QUALITY_MIN_BYTES = 600
@@ -461,6 +620,13 @@ def write(a):
     dest = os.path.join(a.vault_root, "raw", f"{slug}.md")
     if os.path.exists(dest):
         raise ValueError(f"{dest} exists — raw files are immutable; pick another --slug")
+    pairing = pdf_pairing(a, dest)                  # an arXiv HTML capture names its PDF capture, or why none
+    pdf_bytes = pdf_dest = None
+    if a.pdf_file is not None:                      # the PDF itself, kept beside its conversion
+        pdf_bytes = read_pdf_file(a.pdf_file)
+        pdf_dest = dest[:-3] + ".pdf"
+        if os.path.exists(pdf_dest):
+            raise ValueError(f"{pdf_dest} exists — raw files are immutable; pick another --slug")
     verdict, stamp = capture_check_stamp(a, body)   # a warning recorded with the capture, never a refusal
     title = _one_line(a.title or slug, limit=None, keep_fields=True)
     front_lines = ["---",
@@ -471,6 +637,8 @@ def write(a):
     front_lines += [f"converted_from: {a.url}",
                     f"converted_by: {a.engine}",
                     f"converted_on: {datetime.date.today().isoformat()}"]
+    if pairing:
+        front_lines.append(f"pdf_capture: {pairing}")
     note = _one_line(a.allow_degraded or "", limit=None)
     if reason:  # only reachable with --allow-degraded — stamp the acceptance
         front_lines.append(f'capture_quality: "degraded — {_one_line(reason, limit=None)}; accepted: {note}"')
@@ -481,10 +649,21 @@ def write(a):
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     with open(dest, "w", encoding="utf-8") as fh:
         fh.write(front + sanitise(body))
+    if pdf_bytes is not None:
+        try:
+            with open(pdf_dest, "xb") as fh:        # exclusive: never over an existing file
+                fh.write(pdf_bytes)
+        except OSError as exc:
+            raise ValueError(f"wrote raw/{slug}.md but not its PDF {pdf_dest} ({exc}); the ledger does not "
+                             "record this capture — report both and stop")
     entry = {"url": a.url, "slug": slug,
              "ts": datetime.datetime.now().isoformat(timespec="seconds")}
     if a.resolved_url:
         entry["resolved_url"] = a.resolved_url
+    if pairing:
+        entry["pdf_capture"] = pairing.strip('"')
+    if pdf_dest:
+        entry["pdf_file"] = f"{slug}.pdf"
     if reason:
         entry["degraded"] = reason
     elif a.allow_degraded:
@@ -493,7 +672,8 @@ def write(a):
     data["captures"].append(entry)
     run_ledger.save(ledger_path, data)
     tag = " · DEGRADED (accepted)" if reason else (" · DEGRADED (declared)" if a.allow_degraded else "")
-    print(f"wrote raw/{slug}.md · ledger {len(data['captures'])}/{data['budget']} · capture check: {verdict}{tag}")
+    pair = (f" · PDF beside it: raw/{slug}.pdf" if pdf_dest else "") + (f" · pdf_capture: {pairing.strip(chr(34))}" if pairing else "")
+    print(f"wrote raw/{slug}.md · ledger {len(data['captures'])}/{data['budget']} · capture check: {verdict}{tag}{pair}")
 
 
 def check_verb(a):
@@ -657,7 +837,7 @@ def dedup(a):
 
 def main():
     ap = argparse.ArgumentParser(description="Sole write path for /gather captures (v3.1).")
-    ap.add_argument("verb", choices=["write", "dedup", "check"])
+    ap.add_argument("verb", choices=["write", "dedup", "check", "plan"])
     ap.add_argument("--url"), ap.add_argument("--title"), ap.add_argument("--slug")
     ap.add_argument("--engine", default="unknown",
                     help="the engine that fetched the body (a free string); an engine naming "
@@ -682,16 +862,34 @@ def main():
                          "capture_check: in frontmatter and ledger, a warning that never refuses the "
                          "write (without it, or with a result that cannot be read, the stamp is "
                          "'not run — <why>')")
+    ap.add_argument("--pdf-file", dest="pdf_file", metavar="PATH",
+                    help="write: the PDF this body was converted from, kept beside it as raw/<slug>.pdf "
+                         "(refused unless it is a PDF, or when that name exists)")
+    ap.add_argument("--pdf-capture", dest="pdf_capture", metavar="NAME",
+                    help="write, an arXiv HTML capture: the file name of the same paper's PDF capture, "
+                         "written beside it first; checked and recorded as pdf_capture:")
+    ap.add_argument("--no-pdf", dest="no_pdf", metavar="REASON",
+                    help="write, an arXiv HTML capture whose PDF cannot be had: recorded as "
+                         "pdf_capture: \"none — REASON\" and reported")
     ap.add_argument("--vault-root", default=None,
                     help="vault to scan/write (default: this script's own vault; "
                          "must contain raw/ + wiki/)")
     a = ap.parse_args()
     try:
-        if a.verb in ("write", "dedup"):   # check reads stdin only — no root needed
+        if a.verb in ("write", "dedup"):   # check and plan read no vault — no root needed
             a.vault_root = resolve_vault_root(a.vault_root)
+        if a.verb != "write" and (a.pdf_file or a.pdf_capture or a.no_pdf is not None):
+            raise ValueError("--pdf-file, --pdf-capture and --no-pdf belong to write")
+        if a.verb == "plan":
+            if not a.url:
+                raise ValueError("plan needs --url")
+            plan_verb(a)
+            return
         if a.verb == "write":
             if not (a.url and a.ledger_id):
                 raise ValueError("write needs --url and --ledger-id")
+            if a.no_pdf is not None and (not a.no_pdf.strip() or re.search(r"[\r\n]", a.no_pdf)):
+                raise ValueError("--no-pdf needs a non-empty one-line reason")
             if a.allow_degraded is not None and not a.allow_degraded.strip():
                 raise ValueError("--allow-degraded needs a non-empty reason")
             if a.allow_degraded is not None and re.search(r"[\r\n]", a.allow_degraded):

@@ -38,6 +38,7 @@ script accepts:
 | `check-qmd-registry.sh` | `sh <vault>/.claude/skills/lint/check-qmd-registry.sh <vault>` (positional root) | 0 clean or n/a · 1 finding |
 | `check-shipped-links.py` | `python3 <vault>/.claude/skills/lint/check-shipped-links.py <vault>` (positional root) | 0 clean · 1 findings |
 | `check-tool-markup.py` | `python3 <vault>/.claude/skills/lint/check-tool-markup.py --vault <vault> --all` | 0 clean · 1 hits · 2 cannot decide |
+| `check-kinds.py` | `python3 <vault>/.claude/skills/lint/check-kinds.py --vault <vault>` | 0 nothing listed · 1 lines listed · 2 broken premise |
 | `throttle.py` | `python3 <vault>/.claude/skills/delegate/throttle.py check --root <vault>` | 0 clean · non-zero findings |
 
 Read each script's exit code before quoting it, and take the pipe out of any command whose exit
@@ -236,6 +237,10 @@ count, so an unusual quotation is a hit. Exit 1 lists hits, findings whose repai
 (remove a real leak; requote a false alarm as plain code); exit 2 (`cannot check`,
 `incomplete scan`, `0 pages checked`, `PROBE FAILED`) never reads as clean.
 
+## 2j — Kinds and quotations (one script)
+
+Run `check-kinds.py` and copy its `kinds:` totals line into your report verbatim, with every `WARN` line; its `control:` line is the control. It lists a kind line no program reads (a line in a kind line's place that starts like one and is not in the one form, `Kinds: <kind>` then any `; <id> <kind>`, or a `Kinds:` line that is not the first line under a heading), an id a kind line names that no line of its section opens with, and a quoted line that no longer stands in the turn file of the chat its note names. A quotation whose chat has no turn file on disk is counted, never listed. Exit 1 lists lines, findings whose repair is the head's; exit 2 (`PROBE FAILED`) never reads as clean.
+
 ## 3 — Conflict audit
 
 Find pages carrying a `## Conflicts / Open Questions` section and list each unresolved conflict
@@ -270,7 +275,8 @@ names in code font rather than links:
 - `<the qmd-registry line, verbatim>` · `attic-leak: none / n/a / N leaks (control M)` ·
   `skill-guard: clean / N unsanctioned (four arm controls: …)` ·
   `customisation-pairing: ok / n/a / N findings` · `throttle-check: <the line, verbatim>` ·
-  `shipped-links: <the first line, verbatim>` · `tool-markup: <the summary line, verbatim>`
+  `shipped-links: <the first line, verbatim>` · `tool-markup: <the summary line, verbatim>` ·
+  `<the kinds totals line, verbatim>`
 
 ### Proposed next steps
 1. ... (each a proposal for the head and the owner, never an action taken)

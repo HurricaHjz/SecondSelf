@@ -2047,7 +2047,10 @@ DECIDED_VERBS = {"add": cmd_decided_add, "status": cmd_decided_status, "state": 
 def build_parser():
     parser = argparse.ArgumentParser(
         prog="vault-writes.py",
-        description="The hand-composed writes of the vault, one asserted anchor at a time.")
+        description="The hand-composed writes of the vault, one asserted anchor at a time.",
+        epilog="Before a session's first write through this tool, read the delegate skill's "
+               "reference/writes.md: the clock each verb stamps, the register's and decided work's "
+               "verbs, and how a write refuses.")
     verbs = parser.add_subparsers(dest="verb", required=True)
 
     log = verbs.add_parser("log-append", help="append one entry to the wiki log")

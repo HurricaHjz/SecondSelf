@@ -83,7 +83,13 @@ prose):
   caps pre-applied. Heuristics live in the script (docs/papers/repos/READMEs expand; nav/ads/
   login/social skip; a skip-path hit on the seed's OWN documentation-shaped host demotes to
   `maybe`, so a docs login *guide* reaches the owner while a commercial login *wall* stays out).
-- `capture_write.py` — three verbs. `write --url U --engine E --ledger-id ID [--title T]
+- `capture_write.py` — four verbs. `plan --url U [--slug S]` prints the captures a URL is written as,
+  in order, with each one's write command, and writes nothing: an arXiv HTML page plans the paper's PDF
+  first (`<slug>-pdf.md`, the PDF kept beside it as `<slug>-pdf.pdf` by `write … --pdf-file <the
+  fetched PDF>`), then the page, whose `write … --pdf-capture <slug>-pdf.md` is checked to name that
+  paper's PDF capture at the same version beside it and recorded as `pdf_capture:`; any other URL plans
+  one capture. An arXiv HTML write with neither `--pdf-capture` nor `--no-pdf '<why>'` (recorded as
+  `pdf_capture: "none — <why>"`) is refused. `write --url U --engine E --ledger-id ID [--title T]
   [--probe-result P] < fetched.md`: the SOLE write path (budget + ceiling enforced against the
   ledger, refuses existing paths, sanitises, stamps provenance frontmatter, appends to the ledger,
   runs the capture quality gate; `--allow-degraded '<why>'` for a declared acceptance). Every write
@@ -173,7 +179,12 @@ keeps only the page's description, so capture the talk's YouTube upload by the Y
 check it with `python3 .claude/skills/ingest/ted_cue_check.py <the probe's page.html> <capture>` ·
 **arXiv HTML / LaTeXML pages** (`arxiv.org/html/…`, ar5iv) never through defuddle —
 `curl -sL` the page to a temp file, then convert with `python3 -m markitdown`, exactly as ingest Step 0
-routes them, because defuddle's Markdown converter crashes on LaTeXML and silently emits raw HTML ·
+routes them, because defuddle's Markdown converter crashes on LaTeXML and silently emits raw HTML;
+the paper's PDF is captured beside it first, in the order `capture_write.py plan --url "<url>"` prints,
+because the HTML conversion can print a math-mode number twice and run a table's cells together, which
+no measure tells apart from a clean page, so the maths and tables are read from the PDF's text
+(converted twice and the better copy kept, as ingest Step 0 converts a local PDF); a PDF that cannot be
+had is written `--no-pdf '<why>'` and named in the run report ·
 `curl` for raw/`.md` URLs · `markitdown` for binaries (PDF, Office, …) · repo study →
 `repo_pack.py` (see Scripts) · **Jina Reader** as the
 fallback when the routed engine fails (third-party routing — consented via the preflight, see the
@@ -185,17 +196,7 @@ it.
 
 
 **Discovery engines & probes** (discovery informs the gate; only capture writes):
-- **WebSearch** per derived query, `--include`/`--exclude` mapped to allowed/blocked domains.
-  Results are US-region — say so when the topic suggests non-US sources (those may need direct
-  URLs or the platform engines below).
-- **Platform tier** (only when `.agent-reach-on` enables it; venv-only binaries — invoke via
-  `~/.agent-reach-venv/bin/<cmd>`, incl. `yt-dlp`, never a guessed path; declare the tier with
-  `doctor --json`, venv on PATH): `bili search "<q>" --type video -n 5` (Bilibili) · the V2EX public API · RSS/Atom feeds
-  via the tier-1 feedparser channel (`~/.agent-reach-venv/bin/python3 -c "import feedparser; …"`;
-  blog/newsletter coverage). Hits are triaged identically, metadata-only.
-  Default X/Reddit posture (tier 3 inactive): login-walled — locate posts via WebSearch, read via
-  the tier-1 Jina channel. A 0-result or auth failure on ANY platform engine is an engine failure:
-  report it, never a blank capture. Tier-3 governance: the agent-reach adoption design.
+- Before running a discovery engine (WebSearch, or a platform engine where `.agent-reach-on` enables its tier), read `reference/discovery-engines.md`, beside this file.
 - **Bounded pre-consent probes**, each declared at the gate it feeds: ≤6 throwaway WebFetch date
   checks per round on unclear finalists (never a capture path; unknown → mark "date unverified") ·
   ≤2 locate probes per round (a `gh` search, an arXiv listing lookup — when search returns only
@@ -296,31 +297,14 @@ English at COMPILE time, not capture time: non-English pages are captured VERBAT
 source language (raw/ is immutable evidence — CLAUDE.md §3.1); `/ingest` translates. Note the
 source language in the gate row when known. Don't compile here — that's `/ingest`'s job.
 **Logging.** After a completed capture run, append ONE `gather` entry to `wiki/log.md` via shell
-(`cat >>`): mode, seed URL(s) or the brief + the queries run (and rounds), any policy rule
+(`.claude/skills/delegate/vault-writes.py log-append`, which stamps the clock: CLAUDE.md §5): mode, seed URL(s) or the brief + the queries run (and rounds), any policy rule
 approved at the gate, pages captured, where they landed in `raw/`, and that the batch awaits
 `/ingest`. A preview-only or aborted run (nothing captured) is not logged. The run ledger
 (`/tmp/gather-run-<id>.json`) may then be deleted — run-scoped scratch, never knowledge.
 
 ## Judgement & rationale (procedure as goal + reason — judgement chooses the HOW, never the
 WHETHER)
-- **Query craft.** Goal: cover every sub-question, wide before narrow — unguided agents
-  over-narrow. Derive per sub-question one WIDE and one NARROW phrasing by default; across the
-  set cover the applicable expansion axes: terminology shift · entity-anchored (named
-  systems/people/orgs) · temporal (recency terms where freshness matters) · provenance-targeted
-  (phrasing that surfaces the source class sought). Add native-language queries when the topic's
-  primary literature is non-English (capture stays verbatim; ingest translates, §3.1). When the
-  scripted band overrides two-per-facet (floor 3 · cap 12), the band wins: keep every
-  sub-question represented first, then trim narrow variants. Round ≥2 queries narrow onto the
-  open gaps. The pool holds the top candidates by triage score up to the scripted pool value — a
-  cap, not a quota; underfill is reported with `--queries`/`--rounds` suggested.
-- **Triage & ranking.** Metadata-only — no capture fetches at discovery; capture is what the
-  owner consents to. Dedupe by URL, recording ×k multiplicity (a URL surfaced by k>1 distinct
-  queries) as a declared centrality signal, not a verdict. Source trust is objective-relative, so
-  declare the **provenance ranking frame** chosen for THIS brief ("operational how-to → official
-  docs first"; "landscape scan → engineering blogs first") and rank under it — the frame is
-  declared, never implicit. Classify provenance (official docs / paper / repo / engineering blog
-  / news / aggregator); score relevance against the brief. Drop junk (listicles, undated
-  marketing, off-topic) — every drop with its reason, per the envelope.
+- **Query craft, and triage and ranking.** Before deriving queries (Step 1.1) and before triaging the pool (Step 1.2), read `reference/rationale-discovery.md`, beside this file.
 - **Date windows & liveness.** A **hard date window** is an explicit user-stated cutoff
   ("2026-04 onwards", "last three months") — a mere freshness preference ("recent work") is NOT
   one. Under a hard window, EVERY menu row is date-verified pre-gate (the overrun past the ≤6
@@ -377,7 +361,7 @@ ledger**: `python3 .claude/skills/gather/run_ledger.py init --id <run-id> --budg
     echo — into the pool.
 1.2 Triage on result metadata (multiplicity, provenance, relevance, dates — the hard-window
     policy and the backend-pain warn live in the rationale); state the advice count.
-    **Routing (parity gate G5, 2026-09-02):** *(applies under the `multi` regime, owner-set or head-resolved for the run under delegation `auto`; in `single` the head runs the step itself unless an instrument-rule reason holds — thin-lanes phase 4, 2026-09-04; delegation `auto` 2026-09-04)* the metadata triage runs in a read-only `verifier`-shaped lane, at the class's per-call pick (delegate skill §2), blind to any expected shortlist, handed the pool WITH each hit's title, snippet, date and URL (a bare-URL pool loses exactly the signal-less rows, the gate's one caveat), the brief's facets, the declared provenance frame and the budget; it returns keep (ranked, one-line ground each), drop (ground each), anomalies (pool contamination, unverifiable rows, disclosed model priors) and its controls. The head reviews the lists, runs 1.3 and presents the Discover gate itself (1.4): the owner-facing step never routes.
+    **Routing (parity gate G5):** *(applies under the `multi` regime, owner-set or head-resolved for the run under delegation `auto`; in `single` the head runs the step itself unless an instrument-rule reason holds)* the metadata triage runs in a read-only `verifier`-shaped lane, at the class's per-call pick (delegate skill §2), blind to any expected shortlist, handed the pool WITH each hit's title, snippet, date and URL (a bare-URL pool loses exactly the signal-less rows, the gate's one caveat), the brief's facets, the declared provenance frame and the budget; it returns keep (ranked, one-line ground each), drop (ground each), anomalies (pool contamination, unverifiable rows, disclosed model priors) and its controls. The head reviews the lists, runs 1.3 and presents the Discover gate itself (1.4): the owner-facing step never routes.
 1.3 Vault de-dup pre-check: `capture_write.py dedup --urls … --titles '<title>' … --control <known-present URL>`
     (pass each hit's title, so a paper the vault compiled from a PDF still matches); matches shown as
     "already in vault" with the key that matched, never proposed. A `~> likely duplicate of <raw
@@ -426,7 +410,7 @@ path; a web page with `--probe-result <work>/result.json` and the engine its res
 fallback's body with the same `--probe-result`), its stamp reported as the Writes envelope says. Then score every capture where it is written, the same line as ingest Step 0 3c:
 `python3 -B .claude/skills/ingest/conversion_score.py "raw/<path>.md"` — a capture carries
 `converted_by:`, so it is a conversion whatever its extension and is scored like one. One verdict
-line per capture with five measures (four text arms and recovery) and a `scope`; a web capture reads `scope: other` (a PDF, or an arXiv-HTML page taken through markitdown, reads `scope: pdf`), so a
+line per capture with five measures (four text arms and recovery), a `scope` and a `reach`: `reach: truncated` (the capture stops before the last entry of its own contents list, or lost those headings) makes the line `suspect` whatever the measures read, so re-take that capture before it is compiled, and `reach: not checked` (no contents list the check could read) is reported as such, never as complete; a web capture reads `scope: other` (a PDF, or an arXiv-HTML page taken through markitdown, reads `scope: pdf`), so a
 `suspect` here is carried into the run report under `Suspect conversions:` with its scope and
 measures (read the line: identifiers and product names fire it, real damage — lost tables, lost
 inter-word spaces — does too) and raises no `flagged:` line by itself; the page that later compiles

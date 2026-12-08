@@ -6,7 +6,8 @@ description: >
   decisions / what do I know about X". Always read wiki/index.md FIRST and WHOLE to locate pages, then read
   them in full, then answer with [[wikilink]] citations. If the wiki has nothing relevant, say so
   explicitly before giving any general-knowledge answer. Offers to file high-value answers back
-  into wiki/syntheses/ so explorations compound.
+  into wiki/syntheses/ so explorations compound. For a deliverable file in output/, use `/output`
+  instead.
 user-invocable: true
 ---
 
@@ -25,7 +26,7 @@ When the answer is valuable, **file it back** into the wiki so knowledge compoun
 Match answer depth to the question (auto standard/concise; `research` is **opt-in or ask-first, never
 silent** — this is query's rule and it is unchanged. `ingest` differs deliberately: it picks each
 source's depth after reading and records it, because a batch of forty sources cannot carry forty asks.
-One question can.)
+One question can.) Each answer names the depth it took and its reason in one clause, a fact of the question.
 **All depths stay token-efficient — `research` permits more depth, never filler.**
 - **standard (DEFAULT)** — balanced, cited synthesis.
 - **concise** — a tight, direct answer citing only the few key pages.
@@ -85,7 +86,7 @@ first; pull in `medium` as needed; consult `low`/`very-low` only to fill gaps.**
 **If the catalogue under-covers the question and
 qmd is active** (the `qmd-search` skill — dormant unless qmd is installed + enabled), use it as the
 semantic fallback (`qmd query "<q>" --json --files`), confidence-rank the hits, then deep-read; otherwise
-`grep` as usual.
+`grep` as usual. Where qmd is active, name the route taken and its reason in one clause, as the `qmd-search` skill's "When to invoke" asks.
 
 ### Step 3 — Synthesize with citations (weighted by confidence)
 - Cite every page you draw from inline as `[[Page Name]]`.

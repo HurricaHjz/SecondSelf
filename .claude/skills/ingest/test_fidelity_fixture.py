@@ -107,6 +107,23 @@ def run_legs(work):
     check("B11 no grant of the spawn command names the brief or this kit, so the lane cannot read that it is a test",
           not any(path.endswith(("brief.md", "fidelity_fixture.py")) for path in grants) and "--class wiki-compile" in spawn, spawn)
 
+    # Option (a) of D3: the brief's GRANTS opens with what the lane is given, and its hard limits sit on a
+    # Bounds line under DECISIONS; the delegate skill's grants ledger reads the brief as complete, and the
+    # same brief with that line cut as lacking it (the control).
+    ledger = SKILLS / "delegate/grants-ledger.py"
+    given = re.search(r"^- Given: (.*)$", brief, re.M)
+    bounds = re.search(r"^Bounds: (.*)$", brief, re.M)
+    check("B14 the brief's Given line holds the fixture's read and write grants, and its Bounds line names no network from the shell",
+          given is not None and "Read: " + str(root / "raw") in given.group(1) and bounds is not None
+          and bounds.group(1).startswith("no job page; no network from the shell"), (given and given.group(1), bounds and bounds.group(1)))
+    led = subprocess.run([sys.executable, "-B", str(ledger), "--brief", str(root / "brief.md")], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    cut = work / "brief-no-bounds.md"
+    cut.write_text(re.sub(r"^Bounds: .*\n", "", brief, count=1, flags=re.M))
+    led_cut = subprocess.run([sys.executable, "-B", str(ledger), "--brief", str(cut)], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    check("B15 the grants ledger reads the brief as complete; control: with its Bounds line cut it lacks that line",
+          led.returncode == 0 and " complete=1 " in led.stdout and led_cut.returncode == 1 and "GRANTS lacks Bounds line" in led_cut.stdout,
+          led.stdout[-300:] + led_cut.stdout[-300:])
+
     regime = work / "regime"
     rc, out = kit("build", "--root", regime, "--run", RUN, "--lane", LANE, "--vault", vault, "--delegation", "multi")
     check("B12 the spawn command carries the run's regime; control: the default run above says single",
@@ -125,6 +142,32 @@ def run_legs(work):
     rc, out = kit("build", "--root", other, "--run", RUN, "--lane", LANE, "--vault", renamed)
     check("B13 the kit fills the negative-control slot under its other wording too", swapped != current and rc == 0 and loaded.ABSENT_PATTERN in (other / "brief.md").read_text(), out)
     shutil.rmtree(other, ignore_errors=True)
+
+    # A vault whose compile template still carries the GRANTS block of 13 November 2026 fills too.
+    nov13 = work / "nov13-vault"
+    shutil.copytree(vault, nov13)
+    template = nov13 / ".claude/skills/delegate/templates/brief-compile.md"
+    lines = template.read_text().split("\n")
+    shapes = {"- Given: {{": "- Bounds: {{the job page's Bounds and lesson index (path); the hard limits that apply, each naming its source: the owner's strict mark, an approved rule, or the lead's own choice}}",
+              "- Left out on purpose: {{": "- Left out on purpose: {{what, and why | none}}"}
+    hits = 0
+    for number, line in enumerate(lines):
+        for opening, old_line in shapes.items():
+            if line.startswith(opening):
+                lines[number], hits = old_line, hits + 1
+    caution = [number for number, line in enumerate(lines) if line.startswith("A caution, hold, wait or gate")]
+    bounds_at = [number for number, line in enumerate(lines) if line.startswith("Bounds: {{")]
+    if len(caution) == 1 and len(bounds_at) == 1:
+        lines.insert(caution[0] + 1, '{{headless lanes: the read directories, the write scope and any add-on granted beyond the class row | in-session: "n/a — inherited"}}')
+        del lines[bounds_at[0]]
+    template.write_text("\n".join(lines))
+    older = work / "nov13-fixture"
+    rc, out = kit("build", "--root", older, "--run", RUN, "--lane", LANE, "--vault", nov13)
+    old_brief = (older / "brief.md").read_text() if rc == 0 else ""
+    check("B16 a template in the shape of 13 November still fills: its Bounds and headless slots take the fixture's values",
+          hits == 2 and len(caution) == 1 and len(bounds_at) == 1 and rc == 0 and "- Bounds: no job page; no network from the shell" in old_brief
+          and "\nRead: " + str(older / "raw") in old_brief and "{{" not in old_brief, out)
+    shutil.rmtree(older, ignore_errors=True)
 
     # A broken premise never builds, and leaves nothing behind.
     inside = vault / "wiki/fixture"

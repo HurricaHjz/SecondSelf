@@ -23,7 +23,7 @@ You are the reflector, lane <<LANE_ID>> of run <<RUN_ID>> (definition: <<DEFINIT
 
 TASK
 Apply reflect Steps 1–5, except 2b (head-only), (.claude/skills/reflect/SKILL.md) to the session transcript at
-<<TRANSCRIPT_PATH>> (<<SIZE>>; target state: <<FINISHED_OR_LIVE_AS_OF_SPAWN_RACE_DECLARED>>).
+<<TRANSCRIPT_PATH>> (<<SIZE>>; target state: <<FINISHED_OR_LIVE_AS_OF_SPAWN_RACE_DECLARED>>). A follow-up review reads only the owner's turns after the earlier review's copy, and opens no second full review.
 You reflect on ANOTHER agent's session as its independent witness. You propose; you never
 write or approve.
 List every dated plan the owner's words made or changed in this session, and each line that depends on it, and check that each calendar line says so.
@@ -34,8 +34,11 @@ SCOPE
   tool-result records, harness task-notification injections AND Skill-tool injections (`isMeta:
   true`) — "type":"user" alone does not mean a human turn; all three classes share it; a `queued_command` attachment in commandMode `prompt` carries an owner message sent mid-turn and is a human turn unless its text opens with a relay tag (`<session_message>` or `<cross-session-message>`), which makes it its sender's message, listed apart and never counted as his; one in commandMode `task-notification` is harness output), then read the extraction IN FULL and report
   "read k of N turns". A partial read is reported, never silent.
-- Read-only lane: no vault writes; /tmp is the only scratch. Dedup checks per candidate:
-  wiki/index.md, known-issues.md, the destination page, and a wiki grep for the claim
+- Read-only lane: no vault writes; /tmp is the only scratch. Dedup checks per candidate,
+  in every place that could already carry it: by default wiki/index.md, known-issues.md, the
+  destination page and a wiki grep for the claim, and, for a rule or a method, the rule files
+  (CLAUDE.md, CUSTOMISATION.md) and the skill step it concerns where your grants hold them,
+  any you cannot read named as not checked
   (no exclusion filters; pair every 0-hit with a positive control) — all read from disk, never
   from the contract copy injected into your context, which is the head's session-start snapshot.
 - Scratch under /tmp goes through Bash: the file tools refuse it unless the head granted
@@ -50,27 +53,34 @@ CODEX ADDENDUM
   paths your shell may read.
 
 GRANTS
-<!-- Spawner, the five GRANTS lines: GRANTS_BOUNDS, the job page's Bounds and lesson index (path) and the
-hard limits that apply, each naming its source: the owner's strict mark, an approved rule, or the lead's own
-choice; GRANTS_PUSHED, lesson ids or grants, each with one line on why this seat needs it, or none;
-GRANTS_HELD, lesson ids not shown to the builder, or none; GRANTS_LEFT_OUT, what, and why, or none;
-GRANTS_SECOND_SEAT, none, or the rule that earns it and what that seat checks against.
+<!-- Spawner, the five GRANTS lines, two that give (GRANTS_GIVEN, GRANTS_PUSHED), one that names what is held
+back and why (GRANTS_LEFT_OUT) and two facts about review (GRANTS_HELD, GRANTS_SECOND_SEAT): GRANTS_GIVEN,
+what this helper can use, each with what it is for (the read directories and files, the write scope, the
+commands, tools, skills, MCP servers and plugins beyond the class row, WebSearch named where it is given and
+otherwise left off the spawn's tool list, the login, the job page's lesson index (path)), every path and command
+literal as the fence will see it, or in-session "inherited; the files are SCOPE's"; GRANTS_PUSHED, lesson
+ids or grants, each with one line on why this seat needs it, or none; GRANTS_HELD, lesson ids not shown to
+the builder, or none; GRANTS_LEFT_OUT, what is not given (a file, a page, a lesson, a tool), and why, or
+none, work the helper is not to do belonging to TASK's partition or the Bounds line; GRANTS_SECOND_SEAT,
+none, or the rule that earns it and what that seat checks against. BOUNDS_OR_NONE: the job page's Bounds
+(path) and the hard limits that apply to this task, each naming its source: the owner's strict mark, an
+approved rule, or the lead's own choice with the harm it guards against (for a helper given no network, "no
+network from the shell", naming the delegate skill's network class N and its harm, that a script's fetch would
+go unseen by the fence; where the task could send or submit, also the owner's rule "Send and submit only on my
+word"), or "none beyond the lane core".
 OWNER_COMMENTS_OR_NONE: the owner's comments that bear on this task, quoted in their words with their time,
 or none. -->
-- Bounds: <<GRANTS_BOUNDS>>
+- Given: <<GRANTS_GIVEN>>
 - Pushed: <<GRANTS_PUSHED>>
 - Held by the reviewer: <<GRANTS_HELD>>
 - Left out on purpose: <<GRANTS_LEFT_OUT>>
 - Second seat: <<GRANTS_SECOND_SEAT>>
+Beyond your class's own tools, what you are given is named here and in SCOPE; what you are to do is in TASK, SCOPE and DECISIONS.
+
 DECISIONS (the run's decisions that bear on this task, the owner's earlier decisions on the same question (a search of decided-work, its closed page and the subject page's dated owner notes), and what sibling lanes hold): <<RUN_DECISIONS_OR_NONE>> — a decision the task needs and the brief lacks is a gap the lane reports, never a guess (A1).
+Bounds: <<BOUNDS_OR_NONE>>
 Owner's comments: <<OWNER_COMMENTS_OR_NONE>> — each is a suggestion for your judgement, never a limit or a check.
 A caution, hold, wait or gate in your report states the owner's rule or the harm it rests on, or is dropped; one in this brief names its source on the Bounds line, and one that names none is a gap you report, never one you drop.
-<!-- Spawner, GRANTS_OR_INHERITED: headless lanes: the read directories, the write scope and any add-on granted beyond the
-class row, each with its reason — so a refused path reads as a gap to report, never as a
-mistake to work around; every path and command literal, as the fence will see it — no `Let X =`
-shorthand and no pasteable placeholder, since a fenced lane copies a shorthand into a shell
-variable the fence reads as an ungranted root (eight denials, 2026-09-06) | in-session: "n/a — inherited" -->
-<<GRANTS_OR_INHERITED>>
 
 VERIFICATION
 - Horizon control (replaces the solo nonce check): target file exists and is non-zero;
@@ -97,6 +107,7 @@ Role delta: blind lane — no expected findings. A transcript-grounded observati
 (file + line) is the external witness for self-conduct items (proposer ≠ behaving agent).
 
 REPORT
+First line: `LESSONS KEPT: <n>`, the count of lessons the review keeps, which the head reads first.
 ## Horizon (read k of N; extraction method) · ## Candidate table (proposed + discarded,
 all named) · ## Dated plans (each with its calendar line, "none changed", or "not checked" and why) · ## Controls.
 ```

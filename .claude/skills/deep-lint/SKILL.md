@@ -29,7 +29,7 @@ integrity is `/lint`'s job; `deep-lint` is the periodic deep clean.
 ## Pipeline (read/scan first; then fix, asking first only where Hard constraints say)
 
 ### 1 — Structural pass (everything `lint` does)
-**Routing (M0, scripted at Phase 2, logged `framework` 2026-09-02; no gate applies to script work):** every probe in this step is a script (`.claude/skills/lint/*.py`, `.claude/skills/deep-lint/*.py`); the agent reads their reports and never re-derives a count by hand.
+**Routing (M0, scripted at Phase 2; no gate applies to script work):** every probe in this step is a script (`.claude/skills/lint/*.py`, `.claude/skills/deep-lint/*.py`); the agent reads their reports and never re-derives a count by hand.
 **Three scripts do the mechanical half of this step and print their own §11 controls; read their
 output, never re-derive it by hand.** `python3 .claude/skills/deep-lint/sweeps.py --vault .` covers
 the hard-wrap, raw-tag and correction-narrative sweeps below;
@@ -74,47 +74,13 @@ The generated capability register at `wiki/developments/capability-register.md` 
   and rewrite a false alarm's quotation as plain code (a plain fence, or a one-line code span in a
   paragraph free of raw HTML and link syntax) or name the tag in words. Exit 2 is a finding, never
   clean. The raw-tag sweep above is a different check (any tag, for rendering) and replaces neither.
-- **`updated:` accuracy sweep (one pass over frontmatter + body):** for every page with a parseable
-  `updated:`, flag any `YYYY-MM-DD` in its **body** that is later than that field and not in the future.
-  A date can only be written on or after the day it names, so a later body date proves the page was
-  edited after `updated:` claims — the field understates when the page last changed. This is not
-  cosmetic: **Step 3 partitions its entire audit on `updated:`**, so a stale value hides an edited page
-  in the cold tail. Report each as `old → latest-body-date`; fix it in the run by setting `updated:`
-  to that date. Skip `wiki/log.md`. §11 control before trusting a zero: `audit-pools.py` runs this sweep and prints its own control (a
-  copy of `index.md` planted, in memory, at a date derived from the vault's own oldest body date, and
-  caught), so the plant never touches disk. Prevention is the editor's own duty: whoever changes a
-  page's body sets its `updated:` to that day;
-  this sweep is the belt that still works on any copy where no hook does it.
-  Read the №115 context-hook logs where present and compare transcript compaction records with
-  hook events. A compaction without its hook event is a finding; use observed sessions to review
-  the context bands.
-- **Always-on prefix reconciliation (`prefix-budget.py`):** measure every always-on context layer —
-  `wc -c CLAUDE.md` · each skill's `SKILL.md` frontmatter (the ever-loaded `name:`/`description:`
-  block between the `---` markers), per skill · **each `.claude/agents/*.md` frontmatter, per
-  definition** (the harness surfaces every definition's name and description in the system prompt of
-  every session, exactly as it does for skills; measure the whole frontmatter block, the same
-  convention as the skill arm — **markers included**: two `---` lines and their newlines total 8 B.
-  Also measure **each user-level skill's and each enabled plugin's skill's `SKILL.md` frontmatter, per skill**,
-  using the configured skill and plugin roots, because both ride every session's skill listing; and measure `wc -c CUSTOMISATION.md` (§13 imports it on every request) and the
-  count of **project-declared** MCP servers (`.mcp.json` / project settings; report `0 declared`, not
-  a bare `0` — user-level servers load into the session too and this probe does not see them, so a
-  bare zero would overstate what was checked) — and report the absolute total as ≈ tokens/request
-  (bytes ÷ 4). Report `wiki/index.md` beside it as entries × bytes-per-entry (`grep -c '^- \[\['` and `wc -c`) and attribute the delta since the last entry to new entries versus densification (the registry-read policy, its growth section). Then **reconcile composition — never threshold the total** (CLAUDE.md §12: a growth
-  threshold converts sanctioned change into alarm). Diff each layer against the per-file figures in the previous deep-lint entry
-  (`grep "prefix budget:" wiki/log.md | tail -1`; first run, or first after a format change, =
-  baseline — say so; **the agents layer and the `declared` MCP wording were added 2026-08-28, so the
-  first run after that date is a format baseline for those two fields and cannot diff them; the user-skills and plugin-skills layers were added 2026-09-13, with the same consequence for the first run after that date**) and
-  annotate every delta with its cause: **new/retired skill or agent definition** (sanctioned — §12
-  logs it) · **matches a `framework |` log entry** since the last run (sanctioned) ·
-  **`CUSTOMISATION.md` delta** (user-space: report the number, never "unexplained" — owner edits need
-  no log) · **UNEXPLAINED — the only flag** (report-only; trimming is never automatic, §12 governs any
-  cut). Record this run's figures per skill and per definition so the next run can reconcile:
-  `prefix budget: CLAUDE.md <N> B · skills <M> B (<name> <n> · …) · agents <A> B (<name> <n> · …) · user-skills <U> B (<name> <n> · …) · plugin-skills <P> B (<plugin>:<skill> <n> · …) · customisation <K> B · MCP <k> declared · total ≈<T> tok/request`.
+- **`updated:` accuracy sweep, and the hook logs read with it:** before this sweep, read `reference/step-1-updated-sweep.md`, beside this file.
+- **Always-on prefix reconciliation (`prefix-budget.py`):** before reconciling the prefix budget, read `reference/step-1-prefix-reconciliation.md`, beside this file.
 
 ### 2 — Flag-ledger reconciliation (Tier 2 → Tier 3)
 Collect the query-time freshness flags accumulated since the last run — one cheap global grep:
 `grep -rn "^flagged:" wiki --include='*.md'` (glob quoted — unquoted it breaks under zsh; **verify
-the probe against a known positive before trusting an empty result**, per CLAUDE.md §11). For each flagged page: re-read it, resolve the suspicion (bring the page to the current state, the older one held and the replacement logged as `wiki/developments/stale-marks.md` sets · re-grade its `confidence` · re-ingest its source via §3.1 tools · or clear a false alarm) — a `source conversion suspect` flag resolves only by ingest 3c's terminal state (a repaired conversion scored `clean` joins `sources:` and the page's `## Summary` ends with the dated Provenance sentence); a re-read alone is never that resolution (2026-09-09) —, **remove the `flagged:` line**, and list the resolution in the report.
+the probe against a known positive before trusting an empty result**, per CLAUDE.md §11). For each flagged page: re-read it, resolve the suspicion (bring the page to the current state, the older one held and the replacement logged as `wiki/developments/stale-marks.md` sets · re-grade its `confidence` · re-ingest its source via §3.1 tools · or clear a false alarm) — a `source conversion suspect` flag resolves only by ingest 3c's terminal state (a repaired conversion scored `clean` joins `sources:` and the page's `## Summary` ends with the dated Provenance sentence); a re-read alone is never that resolution —, **remove the `flagged:` line**, and list the resolution in the report.
 The ledger is the run's first LLM-read priority. A hold entry written during this run
 (`wiki/developments/stale-marks.md`) is logged as `synthesis`, or as `framework` for a page under
 `developments/`, and never as `deep-lint`: Step 3 takes the last `deep-lint` entry in the log as the
@@ -133,31 +99,8 @@ previous run.
   past ~90 days. List what stays open **ranked by severity × age**, each with its blocker and its
   design doc where one exists. An open entry keeps one status: what blocks it now, who proposes the
   next step and when. Where an entry holds several, merge them into that one.
-- **Spawn-record review (2026-09-06; carries the instrument rule's over-calling guard and the per-call
-  model-and-effort rule's pick guard).** Head-side, never routed — the records live outside the vault
-  at `~/.llm-wiki/spawn-records/<run>.jsonl`, beyond any lane's grants — and scripted:
-  `python3 .claude/skills/deep-lint/spawn-record-review.py` (report-only; `--json` for the structure;
-  `PROBE FAILED` and exit 2 on a missing records directory or an unreadable `routing.json`). It reads
-  every record whose run opened on or after this log's last `deep-lint |` entry (no such entry: the
-  whole history, said once; a resumed run is re-reviewed and labelled; a record with no `run-open`, the shape an attended session writes, is dated by its earliest `lane-open`, labelled `attended` and reviewed like any other), tallies each run's
-  instrument-rule letters, and per lane checks the recorded pick against the line's `row_default`
-  (older lines re-resolved from today's `routing.json` and labelled): under `default` a model or
-  effort below the row default must carry `<model> because` / `effort <x> because` in `reason`; a
-  floor the owner wrote (`cheap`, `fast`, `cheap-fast`) skips that axis and flags a pick above the
-  floor; `top` flags a pick below a ceiling; under `auto` (the default preset from 2026-09-08; on a
-  line carrying the wrapper's `model_src`) a departure from the anchor on either axis in either
-  direction must carry its reason (`model_src`/`effort_src` = `auto: <reason>`, or a non-empty
-  `choice_reason`), else the finding `auto pick without --choice-reason`. It lists unclosed lanes,
-  unread applied effort, unknown
-  classes, out-of-set picks and unparsed fields, and cross-checks `effort_applied` where the wrapper
-  read it. The phrase checks start at the script's `RULE_FROM` (the ship instant of
-  2026-09-06, carried by that `framework` entry's title; the suite asserts the two agree) and the
-  letter check at `LETTER_FROM` (2026-09-04, the instrument rule's date). Each FINDING line is a
-  `known-issues` entry (`vault-writes.py register add`, its `--why-not-fixed-now` naming what blocks the
-  fix), one per run; `no lanes this window` with the file count is the empty case.
-  Suite: `bash .claude/skills/deep-lint/test_deep_lint_scripts.sh` (its spawn-record legs plant every
-  branch).
-- **Routing (parity gate G6a, 2026-09-02).** *(applies under the `multi` regime, owner-set or head-resolved for the run under delegation `auto`; in `single` the head runs the step itself unless an instrument-rule reason holds — thin-lanes phase 4, 2026-09-04; delegation `auto` 2026-09-04)* The liveness check itself (is each `## Open` entry still live against its surface?) runs in a `verifier` lane with an explicit per-entry claim list and the two §11 controls; the head reads the verdicts, moves entries and keeps the fix-shape review. This routing is set by judgement from the author's own reviews.
+- **Spawn-record review (head-side, never routed):** before reviewing the spawn records, read `reference/step-2-spawn-record-review.md`, beside this file.
+- **Routing (parity gate G6a).** *(applies under the `multi` regime, owner-set or head-resolved for the run under delegation `auto`; in `single` the head runs the step itself unless an instrument-rule reason holds)* The liveness check itself (is each `## Open` entry still live against its surface?) runs in a `verifier` lane with an explicit per-entry claim list and the two §11 controls; the head reads the verdicts, moves entries and keeps the fix-shape review. This routing is set by judgement from the author's own reviews.
 
 ### 3 — Confidence coverage & correctness (per CLAUDE.md §4.6)
 **`audit-pools.py` computes this step's pools, strata, cap, tail and sample, and prints the three
@@ -173,56 +116,7 @@ states that report `n/a`, not failures.
   their `updated:`, some by months) and backups are batched, so many pages share one
   commit date — while every page carries `updated:`. The rule therefore has
   no "mtime/git unavailable" failure mode: it consults neither.
-  - **Pool A — changed** (`updated` ≥ baseline, **plus every `flagged:` page whatever its `updated:`** — the
-    stratum is defined by the flag, not the window; `audit-pools.py` lifts such pages out of the tail and prints
-    `flagged lifted from below the baseline: n`, so a flag written without an `updated:` bump is still read; the
-    Stop hook now stamps a frontmatter-only `flagged:` add, change or removal, so the lift is the belt for pages
-    flagged before it — 2026-09-08). **Cap: 40 new page reads.** Fill in this order:
-    1. **Always — `flagged:` pages.** Step 2 already read and resolved them, so they count toward the
-       reported total at **zero** extra cost and never consume the cap.
-    2. **Always — `confidence: authoritative` pages, in full.** Their high blast radius warrants
-       a complete read; §4.6 lets only that tier exceed the compiled/derived ceiling.
-    3. **Fill the rest of the cap at random: two-thirds from compiled/derived pages badged `high`**
-       (`concept`/`entity`/`tool`/`model`/`benchmark`/`synthesis`/`development` — aggregations sitting on
-       the §4.6 ceiling, the badge an edit most easily overstates), **one-third from everything else
-       changed** (sources and non-`high` pages — never a zero share: a mis-tiered source propagates into
-       everything compiled from it). Either pool short of its share hands the slack to the other. The
-       two-thirds split is **set by judgement, unmeasured**; the per-stratum re-tier counts reported below
-       are the measurement that will settle it.
-    - **Sampling derivation:** 40 changed reads plus at most 20 tail reads bounds the combined
-      sample at 60 pages. These compatibility defaults are set by judgement, unmeasured for a new
-      vault; review their affordability from the reported read sizes. **Absolute, never a fraction
-      of N** — the cost must stop growing with write volume, and the report names the unsampled share.
-  - **Pool B — the unaudited tail** (everything else), ordered **least-recently-audited first**: sort key
-    `audited:` where present, else `updated:` (pre-rule pages, §4.1; an unparseable `audited:` is ignored
-    and the fallback keys it). Sample **up to 20** from the **oldest third** (the whole tail when it holds
-    < 60 pages). **Relative, not a fixed age:** a fixed age can select no pages in a young vault.
-    A relative ordering works at every vault age. As `audited:` coverage grows, the key converges
-    on time since a badge was last checked, rather than time since the page last changed.
-  - **Reporting is part of the rule, not a courtesy** (CLAUDE.md §11 — no silent caps). Print every stratum,
-    empty ones included as `0 of 0`; an omitted line reads as "not checked":
-    `changed: audited k of N — flagged f (Step 2) · authoritative a of A · compiled/derived-high b of B · other c of C · not audited N−k`
-    `re-tiers per stratum: flagged f′ · authoritative a′ · compiled/derived-high b′ · other c′ · tail t′` (the ⅔ split's own evidence)
-    `tail: sampled j of M least-recently-audited (of T unchanged)`
-    `audited: coverage n of E eligible pages (x%) — stamped this run: s`
-    (the script prints the first three lines and the coverage line up to the percentage; the agent
-    appends `— stamped this run: s` and the `re-tiers per stratum:` line, since only it knows what it
-    judged and stamped)
-  - **When the premise fails** (§12 — attack the guard):
-    - *No baseline* (first run, or the log grep finds no prior `deep-lint` entry) → say so, treat the whole
-      vault as one pool, draw the same stratified sample at the cap. Never "everything", never zero.
-    - *Zero changed pages* → a zero is a claim (§11). Re-run the comparison against a date older than every
-      page; it must return the full audit-eligible count. Control returns 0 too → the date probe is broken:
-      report a **probe failure**, and state that the changed audit did not run. Control passes → "0 changed"
-      is a real finding, reported as one.
-    - *Cap ≥ N* → audit all N; report `audited N of N (under cap — no sampling)`; no draw, no exclusions.
-    - *A stratum is empty* → contributes 0, its budget flows to the next in fill order, and its line still
-      prints `0 of 0`.
-    - *The always-include strata alone exceed the cap* → take them in fill order to the cap, draw nothing
-      from the random pools, and report the overflow (`authoritative: 40 of 57 — cap reached, 17 not
-      audited`). The cap never silently stretches.
-    - *A page has no parseable `updated:`* → it belongs to neither pool: list it as **unclassifiable** and
-      audit it this run: broken frontmatter deserves a read. More than a capful is a Step 1 structural finding, not an audit pool.
+  - **Pools, cap, report lines and failed premises:** before drawing or reporting the sample, read `reference/step-3-pools.md`, beside this file.
   - Prefer reading only frontmatter + the summary unless a fuller read is needed. The changed sample
     is the exception: each of its pages is read whole, for two statements of one thing on that page,
     one of them older, and for a state that a newer page replaces; a judge reports such a page under
@@ -241,7 +135,7 @@ states that report `n/a`, not failures.
     Every re-grade is listed with its ground.
 - Apply the same rule everywhere: CLAUDE.md §4.6, which settles every grade on its own, with
   `wiki-confidence-levels.md` explaining how it is applied. Compiled pages cap at `high`.
-- **Tier-audit execution (parity gate G1).** *(applies under the `multi` regime, owner-set or head-resolved for the run under delegation `auto`; in `single` the head runs the step itself unless an instrument-rule reason holds — thin-lanes phase 4, 2026-09-04; delegation `auto` 2026-09-04)* The sample's tier judgements run in **two blind `gate-judge` lanes** (at the class's fixed model and effort, as `routing.json` sets them), each given the same fixture copy of the sampled pages with badges, `audited:` stamps and tier rationale stripped, the rubric (CLAUDE.md §4.6 alone, so no worked case names a sampled page's grade to a judge) and the per-page form `pNN · tier · rubric ground · evidence`; each lane also returns an `## Anomalies` list. The head adjudicates: agreement = the tier; a one-step split = the lower tier unless the head's own read of that page settles it (the head reads only the disputed pages); a two-step split = that lane's batch re-judged by a third blind lane. A lane tier that would raise a page's badge is never applied unread: the head reads that page in full first (§4.6, delegation never raises a tier). Before any stamp, the verify leg runs — `tier-cap-check.py` over every verdict plus a `verifier` lane over the lanes' claim forms — and the head judges the flagged and `authoritative` strata itself (the head slice); the log entry names all three as the stamp's basis (design items 3, 4, 9). Stamping (`audited:`, re-tiers) stays head-side.
+- **Tier-audit execution (parity gate G1).** *(applies under the `multi` regime, owner-set or head-resolved for the run under delegation `auto`; in `single` the head runs the step itself unless an instrument-rule reason holds)* The sample's tier judgements run in **two blind `gate-judge` lanes** (at the class's fixed model and effort, as `routing.json` sets them), each given the same fixture copy of the sampled pages with badges, `audited:` stamps and tier rationale stripped, the rubric (CLAUDE.md §4.6 alone, so no worked case names a sampled page's grade to a judge) and the per-page form `pNN · tier · rubric ground · evidence`; each lane also returns an `## Anomalies` list. The head adjudicates: agreement = the tier; a one-step split = the lower tier unless the head's own read of that page settles it (the head reads only the disputed pages); a two-step split = that lane's batch re-judged by a third blind lane. A lane tier that would raise a page's badge is never applied unread: the head reads that page in full first (§4.6, delegation never raises a tier). Before any stamp, the verify leg runs — `tier-cap-check.py` over every verdict plus a `verifier` lane over the lanes' claim forms — and the head judges the flagged and `authoritative` strata itself (the head slice); the log entry names all three as the stamp's basis (design items 3, 4, 9). Stamping (`audited:`, re-tiers) stays head-side.
 
 ### 4 — Staleness
 Run the old-state listing and report its totals. For the ten pages it ranks highest (set by
@@ -277,7 +171,7 @@ nothing.
 
 `python3 .claude/skills/deep-lint/experience-line.py --vault .` prints each page's entries, owner entries and bytes, and lists a malformed entry, a missing `Measures` field, an `owner` entry still dated provisional, an `owner` entry changed or relabelled since the last run, a lesson with no date in twelve months, a probe older than the last reach change, a probe naming another Claude Code major version than the one installed, and growth since the last completed run, with the labels added and reworded. Report every line, and put each `owner` entry still dated provisional to the owner as an item that needs only the owner's yes, with its text and its evidence; the owner's yes replaces the provisional date with the date of that yes. Growth has no size number: judge a trim by the page's use, and an `owner` entry changes only under CLAUDE.md §12. Compare each page's `probe` model with the head's own model; a differing one lists as due, and a due probe runs `.claude/skills/reflect/recall-probe.py` on the moved page, a fresh checker reads each record for whether the read came before the decision, and a failed task reruns once before `no gross failure` is written.
 
-**Uses.** `python3 .claude/skills/reflect/experience-uses.py --vault . --all` counts each page's use notes from its `uses ... since` date across the transcripts the harness still holds. Set `uses` to the larger of the page's value and the count, never adding, so a rerun changes nothing; do the same for the `confirmed <last three dates> ×<n>` part of each `lesson` named. A records-only edit stamps neither `confidence:` nor `audited:`. A use is a clause in a session's prose, never a tool line. A mismatch it prints goes on the feature's standing register entry as a suspected case, which the next reflection's Step 1 reads; its diagnosis closes it there. A `GAP` or `UNREAD` line means the figure is a lower bound: say so in the report. Then read the experience-proof entry on the register: a kind of pointer counts as proven when its recall test passed since the last reach change, three live uses are counted (set by judgement, unmeasured) and no suspected miss stands undiagnosed or diagnosed as not read; record the result, and at its review date bring the sweep to the owner whatever the count.
+**Uses.** Before counting each page's uses and reading the experience-proof entry, read `reference/step-4a-uses.md`, beside this file.
 
 ### 5 — Freshness against online sources (cheap signals first)
 For pages whose `sources:`/`source_url` point at an external URL, check whether the upstream **materially
@@ -300,11 +194,11 @@ changed**, cheapest signal first, and re-ingest **only** when it did:
   material, report the page as unadjudicated with the count unread. `CANNOT COMPARE: <why>` (exit 2:
   a file missing or empty, an engine field that is not one plain word, two engines) is reported as
   unadjudicated, never as unchanged. A re-capture counts against this step's fetch cap.
-- **Skip the immutable, never a preprint:** published papers / PDFs / DOIs rarely change — don't re-fetch them; an arXiv preprint does, so first run `python3 -B .claude/skills/deep-lint/preprint-versions.py --vault .`, which lists, warning only and from batched arXiv API calls (one call per 200 ids, 3 s apart), each source page whose captured version is behind the latest (each warning not marked `already flagged` becomes a dated `flagged:` line naming `v<L> of <id>`, its re-capture waits until a text of the owner's is about to cite that source: the session writing the text then proposes it for that source alone, on the owner's yes or a standing allowance, and the flagged sources are not brought up to date together (owner, a cut on trial since 20 November 2026; Step 2 leaves such a flag standing until then), and an `INCOMPLETE:` or `PROBE FAILED:` line is reported as unchecked, never as current).
+- **Skip the immutable, never a preprint:** published papers / PDFs / DOIs rarely change — don't re-fetch them; an arXiv preprint does, so first run `python3 -B .claude/skills/deep-lint/preprint-versions.py --vault .`, which lists, warning only and from batched arXiv API calls (one call per 200 ids, 3 s apart), each source page whose captured version is behind the latest (each warning not marked `already flagged` becomes a dated `flagged:` line naming `v<L> of <id>`, its re-capture waits until a text of the owner's is about to cite that source: the session writing the text then proposes it for that source alone, on the owner's yes or a standing allowance, and the flagged sources are not brought up to date together (owner, a cut on trial since 20 November 2026, which the weekly review proposes ending or putting back; Step 2 leaves such a flag standing until then), and an `INCOMPLETE:` or `PROBE FAILED:` line is reported as unchecked, never as current).
 - **On a real change → re-ingest through the normal pipeline** (defuddle / `curl` / markitdown per §3.1).
   **Never WebFetch for re-ingest** (it returns a summary, not the source). Merge updates into the existing
   pages (don't duplicate), refresh that page's `confidence` and `updated`, and note the change.
-- **Routing (parity gate G2, 2026-09-02).** *(applies under the `multi` regime, owner-set or head-resolved for the run under delegation `auto`; in `single` the head runs the step itself unless an instrument-rule reason holds — thin-lanes phase 4, 2026-09-04; delegation `auto` 2026-09-04)* The probes, recaptures and content compares run in `verifier` lanes at the class's per-call pick (delegate skill §2; read-only, per-URL claim lists, §11 controls); the head decides what to re-ingest from their findings. Two verification rules bind every lane: (1) validate a "moved/removed" verdict against the site's sitemap or platform API before believing a 404 or a redirect; (2) when a re-extraction would justify deleting a claim from a page, cross-check with a direct fetch of the live page first.
+- **Routing (parity gate G2).** *(applies under the `multi` regime, owner-set or head-resolved for the run under delegation `auto`; in `single` the head runs the step itself unless an instrument-rule reason holds)* The probes, recaptures and content compares run in `verifier` lanes at the class's per-call pick (delegate skill §2; read-only, per-URL claim lists, §11 controls); the head decides what to re-ingest from their findings. Two verification rules bind every lane: (1) validate a "moved/removed" verdict against the site's sitemap or platform API before believing a 404 or a redirect; (2) when a re-extraction would justify deleting a claim from a page, cross-check with a direct fetch of the live page first.
 - **Bound and prioritise:** cap fetches per run, ordering candidates by **confidence × age ×
   inbound-link degree** (hub pages first — a stale hub misleads more queries than a stale leaf), and
   state anything skipped, so "checked" never overstates coverage.
@@ -343,7 +237,7 @@ table** (mirroring CLAUDE.md §12 system-file reporting) and listed in this run'
 **Staging the Monitor extract for a lane.** Re-read `IDEAS.md` immediately before staging the extract, never earlier in the run, so the lane reads the section as it stands at the spawn.
 Cut the section with a range that ends at the next `## ` heading, never at end of file: `awk -v h='## 📡 Monitor' 'index($0, h) == 1 {f = 1; print; next} index($0, "## ") == 1 {f = 0} f' IDEAS.md` (an address-free form, since the fence reads a `/`-led pattern as a path).
 Before the spawn, run one leakage control per neighbouring section: each other `## ` heading of `IDEAS.md` counts 0 in the extract (`grep -cF '<heading>' <extract>`), and the Monitor heading counts 1 as the positive control.
-**Routing (parity gate G6b, 2026-09-02):** *(applies under the `multi` regime, owner-set or head-resolved for the run under delegation `auto`; in `single` the head runs the step itself unless an instrument-rule reason holds — thin-lanes phase 4, 2026-09-04; delegation `auto` 2026-09-04)* the evidence gathering (counts, log history, flag volume per caution) runs in `memory-hunter` lanes at the class's per-call pick (delegate skill §2), returning evidence tables; the status call, the proposal wording and the IDEAS.md write stay with the head. This routing is set by judgement from the author's own reviews.
+**Routing (parity gate G6b):** *(applies under the `multi` regime, owner-set or head-resolved for the run under delegation `auto`; in `single` the head runs the step itself unless an instrument-rule reason holds)* the evidence gathering (counts, log history, flag volume per caution) runs in `memory-hunter` lanes at the class's per-call pick (delegate skill §2), returning evidence tables; the status call, the proposal wording and the IDEAS.md write stay with the head. This routing is set by judgement from the author's own reviews.
 
 ### 7 — qmd status (only if qmd is installed and enabled)
 Deep-lint does not refresh qmd as a write-time or periodic backstop. Before every qmd search during this pass, run `.claude/skills/qmd-search/qmd-fresh.sh` per `qmd-search`; only exit 0 permits the search, otherwise use `index.md` → `grep` and report why the semantic index is not current. The existing maintenance step, `qmd cleanup` to remove vectors left by older page versions, remains separate from freshness. Report the vector and document counts from `qmd status`, labelled as the stored index rather than proof of freshness. Skip qmd calls if qmd is absent or `.qmd-off` is present.

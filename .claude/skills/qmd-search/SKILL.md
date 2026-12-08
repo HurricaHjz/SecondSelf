@@ -28,13 +28,14 @@ Use qmd **only if all three hold**; otherwise use the default search:
 Check installation and `.qmd-off` before invoking any qmd command, including `qmd status`. If detection fails, use `index.md` → `grep`; never prompt a non-adopter to install anything. The pre-search gate also checks installation and the marker and explains a plain-route result in one line.
 
 ## When to invoke (opt-in — never on every search)
-qmd search is **not** a default step. Invoke it only when:
+A search takes one of two routes. The default is `index.md` → `grep`: qmd search is **not** a default step.
+The departure is a qmd search, taken only when:
 1. **the user explicitly asks** (`/qmd-search`, "search semantically", "use qmd"), **or**
 2. **the agent judges the cheap path insufficient** — `index.md` + `grep` under-cover the question (it needs
    semantic recall, or the corpus is too large to scan reliably).
 
 Otherwise answer from `index.md` → `grep` and **do not call qmd** — a qmd *query* reads passages into the
-agent's context (real tokens), so it must earn that cost. Writes leave the semantic index alone; when a qmd search is warranted, the freshness gate below catches up first.
+agent's context (real tokens), so it must earn that cost. Where qmd is active, the agent names the route it took and its reason in one clause, a fact of the question. Writes leave the semantic index alone; when a qmd search is warranted, the freshness gate below catches up first.
 
 ## Search (only when active)
 Before **every** `qmd search`, `qmd vsearch` or `qmd query`, run the gate in the next section and inspect its exit code. Repeat this after an earlier search in the same session. Only exit 0 permits the qmd search; any other result takes the plain route and retains the gate's explanation.
@@ -68,6 +69,10 @@ The default cache is `${XDG_CACHE_HOME:-$HOME/.cache}/qmd`, with `vault-refresh-
 Any qmd call that errors, times out or returns nonzero takes `index.md` → `grep`. Say why the semantic route was unavailable; a freshness failure says the semantic index is not current. The vault never depends on qmd; it only accelerates with it.
 
 ## Hard constraints
+- **Optional semantic layer — [qmd](https://github.com/tobi/qmd) via the `qmd-search` skill**,
+  **dormant by default**: its activation, its fallback to `index.md` and its full contract are in that
+  skill, and `lint` asserts its `wiki/log.md` index exclusion.
+- **qmd refresh before search:** before every qmd search, run `.claude/skills/qmd-search/qmd-fresh.sh`; only exit 0 permits it (the full contract is in `qmd-search`).
 - **Retrieval only.** qmd never creates, edits, or deletes wiki pages, and never decides `confidence` or
   conflicts — those stay with `ingest`/`query`/`deep-lint`.
 - **Nothing resident.** Every qmd invocation — by the agent or by the pre-search gate — is a

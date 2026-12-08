@@ -116,8 +116,38 @@ SCOPE (printed per file as `scope: pdf` or `scope: other`, with the evidence in 
   there, and until it is, a conversion by an unlisted engine reads `other` — reported, never
   silent.
 
-VERDICT  `suspect` when any measure crosses its threshold, else `clean`. Every output line
-prints the five measured values, the threshold each was judged against, and the scope.
+REACH (printed per file last, as `reach: complete`, `reach: truncated` or `reach: not checked`,
+with its note in brackets; known-issues 2026-11-20 06:29 b: a capture cut off inside a table read
+clean, since the five measures read the text there is and never where it stops)
+  The capture's longest contents list is taken as its own: a run of CONTENTS_MIN_ENTRIES or more
+  list items, each only a link to a fragment of this page (`[3.1 Setup](#S3.SS1)`, or one of the
+  capture's own addresses from `converted_from:`, `resolved_url:` or `source_url:` with a
+  fragment, as a Jina capture writes it). Its last entry must be a heading (ATX or setext)
+  somewhere outside the list. Both are reduced to their letters and digits, case-folded; the
+  heading matches when it holds the entry (`Appendix E Human …` for `E Human …`), ends it while
+  carrying SUFFIX_SHARE of it (`Where to start` for `05Where to start`), or equals the entry's
+  fragment. Found: `complete`, naming both lines. Not found, and at least CONTENTS_MATCH_SHARE of
+  the entries up to the last one found are headings (the list is evidently this document's):
+  `truncated`, naming the missing entries and the capture's last heading — the capture stops
+  short of its own contents, or lost those headings in conversion, and the line says both, since
+  the text cannot tell them apart. Otherwise `not checked`, with the reason: no contents list, or
+  a list too few of whose entries are headings to be read as the capture's own (a navigation rail).
+  `not checked` is never `complete`: the check could not be made, the reason prints, and the
+  `SCORED:` summary counts it apart (`reach complete <n> · truncated <n> · not checked <n>`). The
+  verdict word `clean` belongs to the five measures and says nothing of reach: a file reading
+  `clean` with `reach: not checked` is a file whose measures passed and whose end is unknown.
+  Fenced code is not set aside when headings are read: a
+  converter's stray fence opener hides every heading after it, and a repository pack keeps its
+  files' headings inside fences; the cost is that a code comment carrying the last entry's exact
+  words reads as reaching it. Limits: a capture cut inside its last section, after that heading,
+  reads complete; a capture with no contents list is never checked. The constants are set by
+  judgement, unmeasured as cuts: no labelled corpus of truncated captures exists to derive them on.
+  `truncated` makes the verdict `suspect` whatever the five measures read; `--derive` and
+  `--derive-readable` leave it out, since their labelled corpora label the measures' damage only.
+
+VERDICT  `suspect` when any measure crosses its threshold or reach reads truncated, else `clean`.
+Every output line prints the five measured values, the threshold each was judged against, the
+scope and the reach.
 
 THRESHOLDS — derived, never set by eye. Rule: for each measure, the threshold is the midpoint
 of the gap between the worst-scoring known-clean file (the negatives' maximum for the three
@@ -154,7 +184,8 @@ USAGE
   CONVERSION_SCORE_PDFTOTEXT        environment: the pdftotext binary to use (default: PATH,
                                     then the usual Homebrew locations); tests point it away
 
-EXIT  0 every file clean · 3 any file suspect · 2 premise failure (an unreadable or empty
+EXIT  0 no file suspect (it says nothing of reach on its own: read the `SCORED:` reach counts) ·
+3 any file suspect, a truncated one included · 2 premise failure (an unreadable or empty
 file, a body with no word token, a directory with no `.md`, a positives entry not found in
 DIR, a malformed option). A missing or failing `pdftotext` is not a premise failure.
 """
@@ -184,6 +215,12 @@ BLOB_NO_VOWEL_RUN = 6      # …and a run of this many non-vowels — set by jud
 DOCUMENT_CONVERTERS = ("markitdown", "agent")   # the ingest skill's document-conversion routes (scope pdf)
 ARXIV_HOSTS = ("arxiv.org", "ar5iv.org")   # a host that is one of these or ends in "." plus one is an arXiv host
 REFERENCE_LETTER_DENSITY = 0.306  # compatibility default; set by judgement, unmeasured for a new corpus
+CONTENTS_MIN_ENTRIES = 3   # reach: a contents list holds at least this many entries; set by judgement, unmeasured
+CONTENTS_GAP_LINES = 1     # reach: blank lines allowed between two entries of one list; set by judgement, unmeasured
+CONTENTS_WRAP_LINES = 3    # reach: lines one entry's link text may wrap over; set by judgement, unmeasured
+CONTENTS_MATCH_SHARE = 0.5 # reach: share of entries, up to the last one found, that must be headings; set by judgement, unmeasured
+SUFFIX_SHARE = 0.5         # reach: a heading matching an entry's end carries this share of its key; set by judgement, unmeasured
+REACH_SHOW = 60            # reach: characters of an entry or heading quoted in a note; set by judgement, unmeasured
 
 LETTER_RUN_RE = re.compile(r"[^\W\d_]+")
 LONG_RUN_RE = re.compile(r"[A-Za-z]{25,}")       # the ingest skill's Step 0 probe (a), verbatim
@@ -202,7 +239,7 @@ LETTER_RE = re.compile(r"[A-Za-z]")
 
 USAGE = ("usage: conversion_score.py [--thresholds S,R,C,L[,A]] FILE|DIR … | --distribution DIR | "
          "--derive DIR --positives FILE | --derive-readable DIR --positives FILE "
-         "(exit 0 clean · 3 suspect · 2 premise failure)\n"
+         "(exit 0 no file suspect, which says nothing of reach · 3 suspect · 2 premise failure)\n"
          "Measures: short-lines, run-together, long-run, recovery, readable-words.\n"
          "A: readable-words, letters in runs of four or more divided by all ASCII body letters; "
          "suspect below the derived cut, damage destroyed at zero, damaged otherwise.\n"
@@ -213,7 +250,9 @@ USAGE = ("usage: conversion_score.py [--thresholds S,R,C,L[,A]] FILE|DIR … | -
          "Recovery: n/a (reference unreadable (readable-words <share>, letter density <density>)) when the "
          "pdftotext text layer itself reads below the readable-words cut AND below the reference letter-density "
          "cut (a scanned PDF's glyph soup), n/a (reference unreadable (no letters)) when it holds no letter; "
-         "the verdict then rests on the four text arms.")
+         "the verdict then rests on the four text arms.\n"
+         "Reach: complete when the last entry of the capture's own contents list is a heading, truncated "
+         "(suspect) when it is not, not checked with the reason when no contents list can be read.")
 
 
 def probe_failed(message):
@@ -438,6 +477,143 @@ def scope_of(frontmatter, pdf):
     return "other", "no converted_by and no PDF evidence"
 
 
+# --- reach (does the capture reach the end its own contents list names?) ------------------
+CONTENTS_ENTRY_RE = re.compile(r"^[ \t]*(?:\d{1,4}[.)]|[-*+])[ \t]+\[((?:\\.|[^\]\\\n])+)\]"
+                               r"\(([^)\s#]*)#([^)\s]*)(?:[ \t]+\"[^\"\n]*\")?\)[ \t]*$")
+CONTENTS_OPEN_RE = re.compile(r"^[ \t]*(?:\d{1,4}[.)]|[-*+])[ \t]+\[[^\]\n]*$")
+ATX_RE = re.compile(r"^[ ]{0,3}#{1,6}[ \t]+(.*?)[ \t#]*$")
+SETEXT_RE = re.compile(r"^[ ]{0,3}(?:=+|-+)[ \t]*$")
+LINK_TARGET_RE = re.compile(r"\]\([^)]*\)")
+
+
+def heading_key(text):
+    """A heading or contents entry reduced to its letters and digits, case-folded after NFKC, a
+    link keeping only its text: `05Where to start` and `## Where to start` share the key's end."""
+    text = LINK_TARGET_RE.sub("]", unicodedata.normalize("NFKC", text))
+    return "".join(ch for ch in text.casefold() if ch.isalnum())
+
+
+def page_key(address):
+    """An address as the page it names: host case-folded, path without a trailing slash; scheme,
+    query and fragment dropped."""
+    parts = urllib.parse.urlsplit(address.strip())
+    return (parts.hostname or "").lower() + parts.path.rstrip("/")
+
+
+def heading_lines(lines):
+    """(index, text) of every ATX heading and every setext heading. Fenced code is deliberately not
+    set aside: a converter's stray opener (a line such as "```Example Format:") would hide every
+    heading after it, and a repository pack keeps its files' headings inside fences."""
+    out, prev = [], ""
+    for i, line in enumerate(lines):
+        atx = ATX_RE.match(line)
+        if atx and atx.group(1):
+            out.append((i, atx.group(1)))
+        elif (SETEXT_RE.match(line) and prev.strip()
+              and not prev.lstrip().startswith(("|", "#", ">", "-", "*", "+", "["))):
+            out.append((i - 1, prev.strip()))
+        prev = line
+    return out
+
+
+def contents_lists(lines, own):
+    """Every run of CONTENTS_MIN_ENTRIES or more contents entries, in document order, each entry
+    (index, text, fragment). An entry is a list item that is only a link to a fragment of this page:
+    `#frag`, or one of the capture's own addresses (`own`, as page_key) followed by `#frag`, the form
+    a Jina capture writes. Link text wrapped over up to CONTENTS_WRAP_LINES lines is joined first;
+    one blank line between entries (CONTENTS_GAP_LINES) keeps the run going."""
+    runs, cur, gap, i = [], [], 0, 0
+    while i < len(lines):
+        line, span = lines[i], 1
+        if CONTENTS_OPEN_RE.match(line):
+            for k in range(1, CONTENTS_WRAP_LINES):
+                if i + k >= len(lines) or not lines[i + k].strip():
+                    break
+                line = line + " " + lines[i + k].strip()
+                if CONTENTS_ENTRY_RE.match(line):
+                    span = k + 1
+                    break
+        m = CONTENTS_ENTRY_RE.match(line)
+        if m and (not m.group(2) or page_key(m.group(2)) in own):
+            cur.append((i, m.group(1), m.group(3)))
+            gap = 0
+            i += span
+            continue
+        if not lines[i].strip() and cur and gap < CONTENTS_GAP_LINES:
+            gap += 1
+        else:
+            if len(cur) >= CONTENTS_MIN_ENTRIES:
+                runs.append(cur)
+            cur, gap = [], 0
+        i += 1
+    if len(cur) >= CONTENTS_MIN_ENTRIES:
+        runs.append(cur)
+    return runs
+
+
+def entry_matches(want, fragment, got):
+    """True when a heading (its key, got) is this contents entry (its key, want, and its fragment's
+    key): the heading's key holds the entry's (`Appendix E Human …` for `E Human …`), or ends the
+    entry's while carrying SUFFIX_SHARE of it (`Where to start` for `05Where to start`), or equals the
+    fragment's (an entry titled otherwise than its section, `#subagents-and-the-cache`)."""
+    if not got:
+        return False
+    return want in got or (want.endswith(got) and len(got) >= SUFFIX_SHARE * len(want)) or got == fragment
+
+
+def show(text):
+    text = WS_RE.sub(" ", text).strip()
+    return '"' + (text if len(text) <= REACH_SHOW else text[: REACH_SHOW - 1] + "…") + '"'
+
+
+def reach_of(body, addresses=(), offset=0):
+    """('complete' | 'truncated' | 'not checked', note). The capture's longest contents list is
+    taken as its own (the first on a tie); its last entry must be a heading somewhere outside that
+    list (a docs page can print its list after the text). Missing, the capture stops short of it,
+    or lost that heading in conversion, and reads truncated, provided the list is evidently this
+    document's: of its entries up to the last one found as a heading, at least CONTENTS_MATCH_SHARE
+    are headings. Otherwise, and with no contents list at all, the check could not be made and says
+    `not checked` with the reason, never complete. offset turns body line indices into file lines."""
+    lines = body.split("\n")
+    runs = contents_lists(lines, frozenset(page_key(a) for a in addresses if a))
+    if not runs:
+        return "not checked", "no contents list"
+    run = max(runs, key=len)
+    first, last = run[0][0], run[-1][0]
+    _, entry, fragment = run[-1]
+    if not heading_key(entry):
+        return "not checked", f"the last contents entry {show(entry)} holds no letter or digit"
+    found_headings = [(i, h) for i, h in heading_lines(lines) if not first <= i <= last]
+    keys = [heading_key(h) for _, h in found_headings]
+    want, frag = heading_key(entry), heading_key(fragment)
+    hits = [i for (i, _), got in zip(found_headings, keys) if entry_matches(want, frag, got)]
+    if hits:
+        return "complete", (f"last contents entry {show(entry)} at line {last + 1 + offset} "
+                            f"is the heading at line {hits[-1] + 1 + offset}")
+    found = [any(entry_matches(heading_key(t), heading_key(f), got) for got in keys) for _, t, f in run]
+    k = max((j for j, ok in enumerate(found) if ok), default=-1)
+    if k < 0 or sum(found[: k + 1]) < CONTENTS_MATCH_SHARE * (k + 1):
+        return "not checked", (f"the contents list at line {first + 1 + offset} is not read as the capture's own: "
+                               f"{sum(found)} of its {len(run)} entries are headings")
+    tail = found_headings[-1] if found_headings else None
+    tail = f"its last heading {show(tail[1])} at line {tail[0] + 1 + offset}" if tail else "it holds no heading"
+    return "truncated", (f"last contents entry {show(entry)} at line {last + 1 + offset} is never a heading: "
+                         f"entries {k + 2}–{len(run)} of {len(run)} missing after {show(run[k][1])}, and {tail}; "
+                         f"the capture stops short or lost those headings")
+
+
+def reach_controls():
+    """Same-run controls for the reach check: a planted cut capture reads truncated, its complete
+    twin complete, a capture with no contents list not checked."""
+    toc = "Contents\n\n1. [1 Introduction](#S1)\n2. [2 Method](#S2)\n3. [3 Results](#S3)\n4. [A Appendix](#A1)\n\n"
+    whole = toc + "# Paper\n\n## 1 Introduction\n\nText.\n\n## 2 Method\n\nText.\n\n## 3 Results\n\nText.\n\n## Appendix A Appendix\n\nText.\n"
+    cut = whole.split("## Appendix A")[0]
+    if not (reach_of(cut)[0] == "truncated" and reach_of(whole)[0] == "complete"
+            and reach_of("# Paper\n\nPlain text only.\n")[0] == "not checked"):
+        probe_failed("reach controls did not discriminate")
+    return "reach planted cut caught, complete twin passed, no contents list not checked"
+
+
 def pdf_text(pdf, exe):
     """(text or None, reason): pdftotext's flow-order text layer, decoded; None with the reason
     when pdftotext fails or times out."""
@@ -545,7 +721,9 @@ def score_file(path, exe_cache):
             rec_note = "pdftotext absent"
         else:
             rec, found, total, rec_note = recovery_fraction(body, pdf, exe_cache["exe"])
+    reach, reach_note = reach_of(body, address_fields(fm), text[: len(text) - len(body)].count("\n"))
     return {
+        "reach": reach, "reach_note": reach_note,
         "path": path, "short": short, "n_short": n_short, "n_lines": n_lines,
         "run": run, "n_hits": n_hits, "n_tokens": n_tokens, "latin": latin, "run_note": run_note,
         "long_run": long_run, "n_runs": n_runs, "n_words": n_words,
@@ -555,8 +733,13 @@ def score_file(path, exe_cache):
     }
 
 
-def verdict(m, t_short, t_run, t_rec, t_long, t_readable=THRESHOLD_READABLE):
+def verdict(m, t_short, t_run, t_rec, t_long, t_readable=THRESHOLD_READABLE, reach=True):
+    """('suspect' | 'clean', reasons). A capture its own contents list shows to stop short is suspect
+    (`truncated`) whatever the five measures read; the derivations pass reach=False, since their
+    labelled corpora label the measures' damage and nothing else."""
     reasons = []
+    if reach and m.get("reach") == "truncated":
+        reasons.append("truncated")
     if t_short is not None and m["short"] > t_short:
         reasons.append("short-lines")
     if t_run is not None and m["run"] is not None and m["run"] > t_run:
@@ -605,7 +788,7 @@ def render(m, t_short, t_run, t_rec, t_long, t_readable=THRESHOLD_READABLE):
                     f"{m['n_word_letters']}/{m['n_ascii_letters']} ASCII letters)")
     damage = (" · damage: destroyed" if m["n_word_letters"] == 0 else " · damage: damaged") if "readable-words" in reasons else ""
     return (f"{v:7s} {m['path']} · {short} · {run} · {long_run} · {rec} · scope: {m['scope']} "
-            f"({m['scope_evidence']}) · {readable}{damage}")
+            f"({m['scope_evidence']}) · {readable}{damage} · reach: {m['reach']} ({m['reach_note']})")
 
 
 # --- corpus helpers --------------------------------------------------------------------
@@ -738,7 +921,7 @@ def derive(directory, positives_file, readable_only=False):
     tp = fp = fn = tn = 0
     wrong = []
     for r in rows:
-        v, _ = verdict(r, thresholds.get("short"), thresholds.get("run"), thresholds.get("recovery"), thresholds.get("long_run"), thresholds.get("readable"))
+        v, _ = verdict(r, thresholds.get("short"), thresholds.get("run"), thresholds.get("recovery"), thresholds.get("long_run"), thresholds.get("readable"), reach=False)
         is_pos = base(r["path"]) in pos_set
         if v == "suspect" and is_pos:
             tp += 1
@@ -826,16 +1009,18 @@ def main(argv):
         else:
             targets.append(a)
     t_short, t_run, t_rec, t_long, t_readable = thresholds
-    control = readable_controls()
+    control = readable_controls() + "; " + reach_controls()
     cache = {}
     suspect = 0
     scopes = {"pdf": 0, "other": 0}
+    reaches = {"complete": 0, "truncated": 0, "not checked": 0}
     for path in targets:
         m = score_file(path, cache)
         line = render(m, t_short, t_run, t_rec, t_long, t_readable)
         if line.startswith("suspect"):
             suspect += 1
         scopes[m["scope"]] += 1
+        reaches[m["reach"]] += 1
         print(line)
     source = f"override {override!r}" if override else f"derived {DERIVED_ON}"
     # The readable-words cut keeps its own derived provenance unless the override's fifth field
@@ -845,6 +1030,8 @@ def main(argv):
                        else "validate on a separately labelled local corpus")
     print(f"SCORED: {len(targets)} file(s) · clean {len(targets) - suspect} · suspect {suspect} · "
           f"scope pdf {scopes['pdf']} | other {scopes['other']} · "
+          # reach counted apart: `clean` above is the five measures' word, never a file's reach
+          f"reach complete {reaches['complete']} · truncated {reaches['truncated']} · not checked {reaches['not checked']} · "
           f"thresholds short-lines > {fmt_threshold(t_short, ' %')} | run-together > {fmt_threshold(t_run, ' %')} "
           f"| long-run > {fmt_threshold(t_long, ' /1k')} | recovery < {fmt_threshold(t_rec)} ({source}) "
           f"| readable-words < {fmt_threshold(t_readable)} ({readable_source})")

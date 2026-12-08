@@ -1,7 +1,7 @@
 # ═══════════════════════════════════════════════════════════════════════════
 #  This repo tracks the FRAMEWORK, not your knowledge.
 #  Your captured/compiled content stays LOCAL and is never committed.
-#  (See CLAUDE.md §11 — "Git: track the framework, never the knowledge".)
+#  (See CLAUDE.md §11 — "Git: two repos, never crossed".)
 # ═══════════════════════════════════════════════════════════════════════════
 
 # --- your knowledge & generated output: LOCAL ONLY (root-anchored) ---

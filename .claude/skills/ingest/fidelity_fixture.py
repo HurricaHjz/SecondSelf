@@ -218,12 +218,19 @@ def slot_values(root, raw_path, run, lane, model, effort):
             "absolute <run>-diffs/<lane>/": os.path.join(root, "diffs") + "/",
             '"move each fully-compiled': "no sorting — head agent sorts",
             "the run's decisions": "none",
-            "headless lanes:": grants,
             "propose-don't-write:": "propose-don't-write: return index/log entries as ready-to-apply diffs",
-            # The GRANTS block's five lines and the owner's comments (v0.10.3): a fixture lane has none.
-            "the job page's Bounds": "none: no job page; the hard limits are the grants below (the lead's own choice)",
+            # The GRANTS block's five lines, the Bounds line under DECISIONS and the owner's comments (option (a)
+            # of D3, 1 December 2026): the fixture lane is given its paths and nothing else, and has no job page.
+            "what this helper can use": grants,
+            "the job page's Bounds": ("no job page; no network from the shell: the delegate skill's network class (N) "
+                                      "gives this lane none, and the fence refuses only named network commands and "
+                                      "inline network programs, so a script's fetch would go unseen (the lead's own "
+                                      "choice)"),
             "lesson ids or grants": "none",
             "lesson ids (not shown": "none",
+            "what is not given": "none",
+            # The shape of 13 November 2026, kept so a vault whose template still carries it fills too.
+            "headless lanes:": grants,
             "what, and why": "none",
             "none, or the rule that earns it": "none",
             "this seat is one:": "none",

@@ -38,7 +38,7 @@ standing defaults found there (citation style, deck format, length conventions) 
 grounding note. An explicit instruction always overrides; if the section is absent or empty, choose
 sensible defaults yourself (and state them). Conversational output *styles* never apply to
 deliverables (CLAUDE.md §1) — this gap-fill covers content-format defaults only. **Single source of
-truth:** deliverable defaults live *only* in that Customisation section — re-read it on every run and
+truth:** deliverable defaults live *only* in that Customisation section and the pages its lines name — re-read them on every run and
 never copy its values into this skill, any config, or the deliverable itself (beyond applying them).
 
 **Folder conventions:** before writing, choose the destination under `output/` and read the README of
@@ -63,7 +63,7 @@ from compiled knowledge — *not guessed*. Consult `wiki/user/` for personal con
 is about, or for, the owner. **Triage by `confidence` as `query` does**: lean on `authoritative`/`high`
 pages for load-bearing claims; the field is already in frontmatter, so this is free. If the catalogue
 under-covers and qmd is active (the `qmd-search` skill, dormant unless installed), use it as the semantic
-fallback to locate relevant pages, then deep-read; otherwise `grep`. **Freshness duty**: apply
+fallback to locate relevant pages, then deep-read; otherwise `grep`. Where qmd is active, name the route taken and its reason in one clause in the Step 6 report, as the `qmd-search` skill's "When to invoke" asks. **Freshness duty**: apply
 `query` Step 3b to the pages you read — surface stale or contradicted pages in the report line, and
 on the page replace an old state the pages read settle, held first as
 `wiki/developments/stale-marks.md` sets, or mark a doubt (`flagged:` frontmatter / §4.4 block); no
@@ -95,7 +95,7 @@ if the deliverable is external-facing or the user asks.
 
 ### Step 5 — Write to `output/<slug>.<ext>` (never into `wiki/`)
 Save to **`output/`** (the deliverables layer — *not* the knowledge graph). Filename = a clean
-kebab-case slug + correct extension. Do **not** modify `raw/`, or `wiki/` beyond the two named exceptions under Hard constraints. (If the user wants the result
+kebab-case slug + correct extension. Do **not** modify `raw/`, or `wiki/` beyond the three named exceptions under Hard constraints. (If the user wants the result
 compounded back into the knowledge base, that's a `query` synthesis, not an `output`.)
 **Root vs subfolders (CLAUDE.md §2):** the root holds one-off / temporary deliverables; a report
 (run, morning, audit, review) goes to `reports/`, the inbox the owner sorts later; standing
@@ -110,7 +110,15 @@ State the path written, then a concise **grounding note**: which wiki pages it d
 anything) is labelled general-knowledge, and any gaps flagged or questions still open — closing with
 the freshness line (`query` Step 3b's gate, style-invariant):
 `Freshness: <N> pages read · oldest [[page]] (updated YYYY-MM-DD) · <k> flagged`
-**A completion gate: the report is not done without it.** A run that read no wiki pages says so instead.
+**A completion gate: the report is not done without it**. A run that read no wiki pages says so instead.
+
+### Step 7 — When the owner approves a text, put the facts about them on their profile
+Runs in the reply in which the owner approves the final text of a deliverable (their yes to that text, or their word that they sent or submitted it), whichever session wrote it; CLAUDE.md §1 points here. A spine or a plan approved as a step towards a text is not its final text.
+- **Which text.** Where the file holds more than one version or parts left for the owner to cut, or their words do not say which text they approved or sent, one question settles it before anything is copied.
+- **Record the approval** as one line of `output/approvals.md`, created with its heading on first use. The record sits beside the file, never in it, so a deliverable of any type (Markdown, LaTeX, a PDF, an image) is recorded alike and stays byte for byte as approved, its own status line included: the line on `output/approvals.md` is the record of the approval or the sending. One form: `` - **Approved YYYY-MM-DD HH:MM (owner, <session and time of their words>):** `<path>`, sha256 <first 12 hex of the file's bytes>; facts on <page>, <section>; held for their yes: <subjects>. ``, the locator holding the session and time only (their words go to a dated owner note), the last clause only while a fact waits; where git tracks the file and it has no uncommitted change, `, commit <id>` follows the sha256. Any session running Step 7 appends its own line, and the session that receives a later answer from the owner, or finds the file moved or retired, edits that line and no other (`; gone YYYY-MM-DD (<where>)` for a file gone).
+- **Copy** each first-hand fact about the owner that the text states (what they did, hold, plan or are; their roles, dates and results; how they name their own work to outside readers; their circumstances as the text gives them) that `wiki/user/` lacks or states differently, onto the `wiki/user/` page whose subject it is (the profile page by default), as one bullet: `- **<subject>** (aiMyth's wording of their approved <kind> to <reader>, <path> at sha256 <first 12 hex>, approved YYYY-MM-DD; also in <their note or source page>): <the fact>.` Write it at once only where the fact also stands in their own words (at the bottom layer, as a dated owner note locates them) or in a source page, named in the bullet (a review that checked the text's claims against sources, where one ran, names that page for each); list any other in the reply, quoted from the text, and write it only on their yes, since a text aiMyth drafted can carry an error the owner approved without checking, which would otherwise come back as their own. While it waits, its subject stays on the approval's line under `held for their yes:`; their yes writes it, their no drops it, and each answer updates that line. A bullet is aiMyth's wording, marked so, unless it quotes the text's own sentence (CLAUDE.md §4.7). A fact the page states differently replaces the older statement as CLAUDE.md §6 sets, the older text held first as `wiki/developments/stale-marks.md` sets; where it is unclear which is newer, a `## Conflicts / Open Questions` block keeps both (CLAUDE.md §4.4) and the reply asks.
+- **Never copy** a text not yet approved; facts about other people, programmes or companies; content the text labels general knowledge or `unverified`; or the text's wording beyond a quoted sentence, since the deliverable keeps it (the name they give their own work outside is a fact, and is copied). Their own words in the conversation go to a dated owner note (CLAUDE.md §4.7), never into a fact bullet, and the approval or sending itself takes no fact bullet: its register line records it. A fact the text tells one reader only carries `told to <reader>` beside it.
+- **Tell and log.** The reply lists every line written and every fact held for their yes, page by page, so the owner can strike any; one `log.md` entry names the deliverable and the pages.
 
 ## Hard constraints
 - **Follow the instruction exactly** — format, length, scope, inclusions/exclusions. Use defaults only
@@ -118,10 +126,10 @@ the freshness line (`query` Step 3b's gate, style-invariant):
 - **No hallucination.** Grounded → cite; general → label; unknown → omit / flag / abstain. **Never
   invent facts, figures, quotes, or citations.**
 - **Weight by `confidence`.** Prefer higher-confidence wiki pages for key claims; attribute and hedge anything resting only on `low`/`very-low` pages.
-- **Write only to `output/`.** Never edit `raw/`. Never edit `wiki/`, with two named exceptions: the Freshness duty's replacement or mark on a stale or contradicted page (Step 2), and the "maintained derivative" line on a source page's `## Related` (Step 5). Outputs are deliverables, not knowledge.
+- **Write to `output/`, and elsewhere only as named.** Never edit `raw/`. Never edit `wiki/`, with three named exceptions: the Freshness duty's replacement or mark on a stale or contradicted page (Step 2), the "maintained derivative" line on a source page's `## Related` (Step 5), and the facts about the owner from a text they approved, on `wiki/user/` (Step 7). Outputs are deliverables, not knowledge.
 - **British/UK English** and all other CLAUDE.md rules apply.
 - **Not logged by default** — a deliverable is not a brain-update (CLAUDE.md §5). Log only if the
-  user asks, or if the run also files a wiki page or replaces a state on one.
+  user asks, or if the run also files a wiki page, replaces a state on one, or writes Step 7's facts.
 
 ## Deliverable graphics (routing rule, moved here from CLAUDE.md §7 on 2026-09-05)
 `lieflat-charts` for browser-viewed HTML and interactive charts, dashboards and full-page HTML reports (some templates need CDN network); `scientific-figure-making` (from figures4papers) for publication-grade matplotlib figures for papers, theses and slides (PDF or PNG for LaTeX). Rule of thumb: web-viewed → lieflat-charts; print or venue-bound → scientific-figure-making. Both keep a recorded `auto` ruling in `wiki/developments/capability-register.md`, as legacy rows whose proof is not re-established; under the adopt skill an existing use ruling remains authoritative.

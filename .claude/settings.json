@@ -84,6 +84,7 @@
       "Edit(/.claude/agents/memory-hunter.md)",
       "Edit(/.claude/agents/planner.md)",
       "Edit(/.claude/agents/reflector.md)",
+      "Edit(/.claude/agents/searcher.md)",
       "Edit(/.claude/agents/verifier.md)",
       "Edit(/.claude/agents/wiki-compile.md)",
       "Edit(/.claude/agents/writer.md)",
@@ -91,6 +92,7 @@
       "Edit(/.claude/skills/attic/**)",
       "Edit(/.claude/skills/deep-lint/**)",
       "Edit(/.claude/skills/delegate/**)",
+      "Edit(/.claude/skills/dream/**)",
       "Edit(/.claude/skills/export-template/**)",
       "Edit(/.claude/skills/gather/**)",
       "Edit(/.claude/skills/ingest/**)",
@@ -101,7 +103,8 @@
       "Edit(/.claude/skills/query/**)",
       "Edit(/.claude/skills/reflect/**)",
       "Edit(/.claude/skills/suggest/**)",
-      "Edit(/.claude/skills/weekly-audit/**)"
+      "Edit(/.claude/skills/weekly-audit/**)",
+      "Edit(/.claude/skills/workflow-design/**)"
     ]
   }
 }

@@ -1,0 +1,6 @@
+# Adopt skill: configuration comparison
+`adopt_snapshot.py snapshot --home H` inventories the complete configuration domain: `.claude.json`, `.claude/settings.json` and `.claude/skills`, including dotfiles, `.git`, directories, modes, symlinks and explicitly granted target trees. Validation requires each symlink's resolved target record, its directory children and all nested symlink target records, including an empty target directory's own record. Recomputed digests cannot excuse omitted target inventory. JSON parsing is strict, with one leading BOM accepted. Failed lookup, enumeration, decoding, read, target resolution or instability yields `PROBE FAILED`, exit 2. Only an accessible-parent `ENOENT` is absence.
+
+An exact reviewed declaration precedes installation. It names every changed logical entry and JSON pointer with operation and old/new values. Parsed JSON changes and raw bytes both count. No wildcard, new-skill shorthand, implicit exclusion or retrospective declaration can satisfy the comparison. The snapshot is a double observation, not an atomic filesystem snapshot; transient changes between observations are not proved absent.
+
+Semantic observations and declarations compare recursively with exact types: boolean `true` is not the number `1`, and `false` is not `0`. A raw-byte declaration cannot cover a missing typed pointer event.

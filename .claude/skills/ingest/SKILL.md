@@ -8,7 +8,8 @@ description: >
   converted to Markdown first; runs a cheap de-dup check; picks each source's depth
   (concise/standard/research) after reading it, within the run's authorised range, and records the
   choice with its evidence in the report and log. Scans the raw/ ROOT only (or one given path);
-  never edits raw file contents — only relocates them.
+  never edits raw file contents — only relocates them. To search the web, or to capture a page with
+  the links it cites, use `/gather` instead.
 user-invocable: true
 ---
 
@@ -334,24 +335,7 @@ instrument-rule reason holds — and one always does when the compile itself was
 leg on a routed step is reason (a) (delegate skill §1). So a lane-compiled source never loses its
 independent leg, in either mode; a head-compiled single source gets one only where the head proposes it, and a head-compiled batch gets one under **Execution precedence**, its pages taken as the lane's would be.
 
-1. **Output set by manifest, never by report.** Before the run's first spawn, `touch` a marker file
-   beside the run ledger (`~/.llm-wiki/ingest-runs/<run>.marker`) — once per run, never re-touched on a
-   resume; after the lane closes, `find <vault>/wiki -name '*.md' -newer <marker>` (absolute path) is the
-   candidate set, **intersected with the lane's file whitelist from its brief**: a candidate off the
-   whitelist is reported as an "unexpected writer" (a concurrent session, a sync, a lane off its
-   contract) and is never scored or rewritten. Controls: the source page the lane reports must be in
-   the set — an empty set against a reported page is a broken probe, not a clean one; where the lane's
-   durable transcript exists, its Write/Edit/redirect paths (the parity store's scope parser lists
-   them) must equal the set. With a concurrent writer named (another run or session writing in the same folders), the transcript write paths decide the set, and the other pages are reported as unexpected writers. Parallel mode takes the set per lane, before merge.
-2. **M0 pre-checks, head shell, stdout only — persisted, then named in the brief.** Run `python3
-   .claude/skills/lint/tier-cap-check.py --format json` (vault-wide — a clean vault implies a clean
-   set); `python3 .claude/skills/lint/anomaly-lister.py --pages <set>` (the page-visible list the
-   lane's `## Anomalies` is checked against); `python3 .claude/skills/lint/check-links.py` (dead
-   links). Write all three, each under a heading naming its script, to
-   `~/.llm-wiki/ingest-runs/<run>-m0-<lane>.txt` beside the run ledger, and let the brief name that
-   path instead of pasting the lines: a lane cannot treat brief text as evidence, so it scores a pasted
-   line UNVERIFIABLE (`known-issues`, 2026-09-04). The path joins the lane's read grants. A breach here is a miss before the verifier runs.
-   **Raw slices (parallel mode).** Run `python3 .claude/skills/ingest/raw_slices.py --raw <converted raw> --page <source page> --lane <compile lane> --ledger <run ledger>` for each source; persist the complete outputs beside the M0 file as `<run>-slices-<lane>.txt` and grant that file for read. The skeleton is structural, independent of the claims. Missing claims, conversion suspicion or hash drift take the whole-read fallback. Conversion pairs count as one source identity before ambiguity is checked; distinct source directories still compete. An empty claim object exits 2; a partial claim with missing source or locator evidence counts unresolved and takes the whole-read fallback. An incomplete output (a missing numbered line, footer or closing `controls:` line) also takes the whole raw. Exit 2 is a broken probe and cannot establish coverage.
+1. **Output set by manifest, and the M0 pre-checks (items 1 and 2).** Read `reference/verify-output-set-and-prechecks.md`, beside this file, twice: before the run's first spawn, when item 1 makes the marker file, and again after the lane closes, before the verifier is spawned.
 3. **Verifier lane** from `.claude/skills/delegate/templates/brief-ingest-verify.md`, which also
    receives the compile brief's CONTEXT NOTES verbatim, the M0 file's path and the raw slices file, and (parallel mode) the lane's emitted claims: claim list and warranted set from each raw's skeleton before opening outputs, then the counts —
    fabrication · coverage · tier · structure · integration · language · anomalies, plus
@@ -360,20 +344,7 @@ independent leg, in either mode; a head-compiled single source gets one only whe
    (`claims` is appended to that line in parallel mode only). Group compile lanes per verifier so that the raw bytes one verifier may need to read whole (the plan's bytes for every compile lane it serves) stay at or below that verifier model's `CEILING` (the size rule in **Parallel mode**, step 1, at the verifier model's window), every compile still checked, and the verifier of an `A<n>:` unit serving it alone at that unit's share; a disputed call re-runs that lane alone. Run the full protocol per compile lane in order, with its own pages, claim objects, slices file, M0 file and `## Controls`; the head prepares raw slices once per compile lane's set and names every file. Parallel score lines are prefixed by the compile lane id, keeping the exact seven names plus `claims`: `<lane> scores: fab <n> cov <n> tier <n> struct <n> integ <n> lang <n> anom <n> claims <n|->`. The lane's evidence decides. Each unsupported fabrication candidate is confirmed on its source's whole raw before it counts; that source's remaining checks then use the whole raw. Both controls use the whole raw. Controls carry `raw read: <source> · slices <bytes> of <bytes> · full no|yes (<reason>)` per source.
 
    **Shadow coverage measurement.** The designated measurement run gets one independent whole-raw shadow over the compile lane with the most sources, whether or not any call is disputed (one leg and the selection are set by judgement, unmeasured). Trace every item the shadow finds that the slice leg lacks with `raw_slices.py --trace <persisted slices> --item <absolute raw path>:<first>-<last>`. Full source identities remain distinct; an ambiguous source or incomplete output exits 2. An item outside or crossing the slices is `LOSS` (exit 1); an item wholly inside them, or in a whole-read source, is `VARIANCE` (exit 0). Any slicing loss fails coverage and returns every verify leg to whole-raw reads until the prefill changes; lane variance is recorded. Meter the shadow separately from cost per source. Coverage reading (i), (ii), (iv) and (v) is checked: one verify event per compile lane, all eight score names with a numeric claims, whole-raw confirmation for every counted fabrication, and this shadow.
-4. **Verdict (head, M2).** Fabrication 0 is required. A fabrication reverts that compile to the head for the run: the head corrects
-   or rewrites the pages itself, appends a `known-issues` entry (`vault-writes.py register add`, its
-   `--why-not-fixed-now` naming what blocks the fix), and the step's next use needs a brief
-   or rubric change first (protocol item 1's retry rule); in parallel mode the `claims` count says
-   which of that lane's claim objects the merge must drop (step 8) rather than the whole set. Every
-   other non-zero item the head settles from the cited evidence: a coverage, structure or language miss is fixed on the page; an integration
-   miss on both pages; a tier dispute — and every tier the lane raised above an existing page's badge —
-   is read in full by the head (§4.6: delegation never raises a tier unread); a raise the head declines at merge never stands and needs no read (Parallel mode step 6, the decline path); an anomaly the lane
-   omitted is judged and, where real, written as a §4.4 block. **Head slice (protocol item 4):**
-   whatever the scores, the head reads the source page and up to two more set pages in full against
-   the raw (the larger of three items or ten per cent); the per-run empirical re-compile is withdrawn
-   for single-source compiles (routing design page, dated status) — every fifth routed run the head also
-   compiles the source in a fixture and diffs. The head never edits a lane's page on a verdict alone —
-   it reads the cited line first.
+4. **Verdict (head, M2).** Before settling a lane's scores, read `reference/verify-verdict.md`, beside this file.
 5. **Record.** One `verify` ledger event per compile lane scored (compile lane id · verifier id · definition · model · effort · that lane's complete `scores:` line · verdict · fixes applied · distinct quarantined claim objects), appended with a shell clock. Never replace these with one aggregate event for the verifier. The head also appends the verifier's `lane_open` (`role: verify`) and `lane_close`, each with the verifier's spawn-record lane id and `"written_by": "head"`, with a shell clock like every event: the verifier definition forbids the lane's own ledger append, so a verify brief grants none and `brief_preflight.py` exempts verify briefs from its check (d). The spawn record carries the
    full meter; **a routed-run register row on the routing design page every run** (misses, reverts, fable
    share). Then Step 7 runs head-side over the set (its controls are the head's, not the lane's); the
@@ -432,6 +403,17 @@ design (a missing file or unreadable dir must surface, never read as "no duplica
 - **Opt-out**: `--no-dedup` (or "skip dedup") skips this pre-flight for bulk all-new loads. On by default (cheap).
 
 ### Step 0 — Normalize to Markdown (MarkItDown) — conversion for non-`.md` sources; the score (3c) for every file carrying `converted_by:`
+
+*Kept here from CLAUDE.md §3.1, whose line there points here; the § numbers in it are CLAUDE.md's.*
+
+**Conversion runs ONLY for non-`.md` sources** — a file already `.md` is ingested **as-is**. Any other
+input (PDF, Office, image, audio, HTML, CSV, EPUB, or a YouTube/web **URL**) is first captured as
+Markdown — real content, **never WebFetch, which returns a model *summary*, not the source** — saved
+into `raw/` as `<stem>.md` with conversion-provenance frontmatter, and the **original is kept**: the
+pair moves together when sorted (§3). **Dual provenance:** pages built from a converted source list
+**both** files in `sources:`. Engine routing, exact commands, name-clash handling, opt-in
+**`--verbatim`** capture and the scanned-PDF fallback: the `ingest` skill, Step 0.
+
 **If the source is already `.md`, SKIP the conversion (1–3b) — do NOT invoke MarkItDown — but still run 3c on it when its frontmatter carries `converted_by:`.** A gather, Jina or defuddle capture is a conversion whatever its extension, and the score keys on that observable, never on the extension; a Markdown extension alone does not establish that a conversion is undamaged. A `.md` with no `converted_by:` takes no Step 0 at all. A capture whose `converted_from:` names a TED talk page (`ted.com/talks/`), a gather capture included, also takes the TED check of the URL routing below, against the TED page fetched now if no copy was kept, recorded and reported the same way.
 
 Otherwise (`.pdf`, `.pptx`, `.docx`, `.xlsx`, `.png`/`.jpg`, `.mp3`/`.wav`, `.html`, `.csv`, `.epub`,
@@ -453,7 +435,7 @@ Otherwise (`.pdf`, `.pptx`, `.docx`, `.xlsx`, `.png`/`.jpg`, `.mp3`/`.wav`, `.ht
      - **Raw `.md` / text / code URL** (`raw.githubusercontent.com`, gist raw, `.txt`) → `curl -sL "<url>"` and save the bytes **verbatim**. **Do NOT use WebFetch** — it returns a model *summary*, not the source.
      - **Web page (article / repo / docs)** → the gather skill's structural routing, never a bare `defuddle` of the URL: `python3 .claude/skills/gather/capture_probe.py capture "<url>" --work <a new directory outside the vault>` fetches the page once, sends a page whose HTML carries a collapsed or tabbed block (details, hidden or aria-hidden panels, accordions, tab sets) through markitdown with each tab label set before its own panel (`curl+markitdown (structural route)`) and any other page through defuddle on the same fetched copy (`curl+defuddle`), compares the capture with the fetched page, and leaves `capture.md` and `result.json` in that directory. The comparison warns and never blocks: whatever it finds, the capture is saved, carrying its stamp (step 3). Exit 2 is `PROBE FAILED`: no capture was made (an HTTP error, a failed curl, a non-HTML response, ambiguous tabs, a failed conversion), so take the next route below and keep that `result.json` for step 3. The gather skill's capture chain states when the routing retires. Use WebFetch *only* for a throwaway lookup where exact text is irrelevant — never for ingest.
      - **TED talk page** (`ted.com/talks/…`) → TED loads a talk's transcript in the browser, so the structural route keeps only the page's description, and the Jina fallback has dropped a transcript's closing lines. Capture the talk's YouTube upload by the YouTube route below, which carries the human-made transcript; find the upload from the TED page or a search, and confirm its title with `curl -s "https://www.youtube.com/oembed?url=<video url>&format=json"`. Then check the capture against the transcript the TED page embeds, with `python3 .claude/skills/ingest/ted_cue_check.py <page.html> <capture>`, where `<page.html>` is the copy the structural route's probe saved or `curl -sL --compressed "<ted url>" -o <work>/page.html`. Exit 0 passes. Exit 3 prints the cues the capture lacks: re-take the capture, or declare it degraded (`capture_quality: "declared — <why>"`, step 3). Exit 2 is a broken premise (no transcript data, a cue with no text, an unreadable or empty file) and decides nothing. Record the outcome as `ted_check` on the source's `converted` checkpoint (`pass`, the missing count, or `undecidable` with its reason); anything but a pass is named in the Step 8 report under `Suspect conversions:`, whatever the structural probe's own stamp says, since that stamp cannot see transcript lines. A TED talk with no YouTube upload takes the Jina fallback below, with the same check. Suite: `bash .claude/skills/ingest/test_ted_cue_check.sh`.
-     - **arXiv HTML / LaTeXML page** (`arxiv.org/html/…`, ar5iv) → do **not** defuddle it (defuddle's Markdown converter crashes on LaTeXML and silently emits raw HTML): `curl -sL` the page to a temp file, then convert with `python3 -m markitdown`.
+     - **arXiv HTML / LaTeXML page** (`arxiv.org/html/…`, ar5iv) → do **not** defuddle it (defuddle's Markdown converter crashes on LaTeXML and silently emits raw HTML): `curl -sL` the page to a temp file, then convert with `python3 -m markitdown`. Capture the paper's PDF beside it first, as the gather skill's `capture_write.py plan --url "<url>"` prints: the HTML conversion can print a math-mode number twice and run a table's cells together, and no measure tells that from a clean page, so quote maths and table values from the PDF's capture, which the page's `pdf_capture:` names.
      - **GitHub repo** → `curl -sL` the raw README/files (`raw.githubusercontent.com/<owner>/<repo>/<branch>/README.md`), or `gh api` / `gh repo view` if authenticated.
      - **YouTube / binary URL** → MarkItDown's Python API (its CLI only accepts file paths):
        `python3 -c "from markitdown import MarkItDown; open('raw/<stem>.md','w').write(MarkItDown().convert('<url>').text_content)"`
@@ -493,56 +475,7 @@ Otherwise (`.pdf`, `.pptx`, `.docx`, `.xlsx`, `.png`/`.jpg`, `.mp3`/`.wav`, `.ht
    ```
    (Strips control bytes; defangs `[a,b](z)`→`a,b (z)` and `[[x]]`→`[ [x] ]`, repeating until nothing changes; keeps real `://`, `#` and `mailto` links. `raw/` is also graph-excluded — see CLAUDE.md §12.)
    **The script checks its own invariants before it writes** (the passes converged, control bytes gone, no `[[`/`]]` or bareword link left, no real link's tail lost, the byte delta accounted for) and prints one `PASS <file>` line with the before/after counts; the independent check is its suite's perl oracle (`bash .claude/skills/ingest/test_sanitise.sh`). `FAIL` (exit 3) is a sanitiser defect with the file untouched: STOP and inspect. Exit 2 is a missing or unwritable file; exit 5 is a file outside the lane's write grants (`LLM_WIKI_LANE_WRITES`: the fence cannot see a write made inside an interpreter's script, so the script honours the variable itself). It runs under the lane fence, which denies in-place editors and redirection. `--verbatim` captures skip sanitising. (A capture-group clobber can ship `[]()` mangles that only a size check catches — `wiki/developments/known-issues.md` §Closed.)
-3b. **Conversion-quality check (converted files only).** *3b and 3c never contradict: a `COLLAPSED` here is
-   authoritative on its own, a `suspect` from 3c (scope `pdf`) is authoritative on its own, and either one
-   raises the `flagged:` line on the source page — 3c's line records the five measures and names `3b COLLAPSED`
-   beside them when 3b fired, so the line says which check spoke; a 3c `clean` never clears a 3b `COLLAPSED`.
-   Probe (b) locates the damage.* Some PDFs convert with the inter-word spaces
-   stripped, so the body reads `ProximalPolicyOptimizationAlgorithms…`. The text is still readable but
-   has **no word boundaries to quote**, which silently defeats research depth's verbatim-quote contract
-   and makes every word-count metric wrong. One arithmetic check, no LLM read:
-   ```bash
-   python3 -c "
-   t=open('raw/<stem>.md',encoding='utf-8',errors='replace').read()
-   w=len(t.split()) or 1; c=len(t); cjk=sum(1 for ch in t if '一'<=ch<='鿿')
-   print(('COLLAPSED' if c/w>50 and cjk/max(c,1)<0.10 else 'ok'), round(c/w), 'chars/word')"
-   ```
-   **The whole-file mean clears a partially collapsed file.** MarkItDown's table padding, reference lists
-   and prompt blocks restore enough whitespace to pull the ratio back under 50 while the running prose
-   stays space-stripped.
-   So every converted file also takes probe (a) below, which decides; where the mean or (a) fires, run probe (b)
-   for the locators:
-   ```bash
-   # (a) run-word probe: letter runs of 25+ with no space in them, per 1,000 words.
-   python3 -c "
-   import re,sys
-   t=open(sys.argv[1],encoding='utf-8',errors='replace').read()
-   r=len(re.findall(r'[A-Za-z]{25,}',t)); w=len(t.split()) or 1
-   print(('COLLAPSED' if r>=10 and r*1000.0/w>5 else 'ok'), r, 'runs', round(r*1000.0/w,1), 'per 1k words')" "raw/<stem>.md"
-   # Positive control on the same run: compare with a known-clean capture.
-   # `-c` counts matching lines, not runs; confirm that the control is below the suspect input.
-   grep -coE '[A-Za-z]{25,}' "raw/<a clean capture>.md"
-   # (b) per-line ratio over PROSE lines only — fences, |-rows, quotes, embeds and numbered
-   #     reference entries dropped, since their markup is what dilutes the whole-file mean.
-   #     (Both counts sit in their own variables: a `/` straight after `)` reads as a path to the lane
-   #     shell fence, which denies the whole command.)
-   python3 -c "
-   import re,sys
-   fence=False; bt=chr(96)*3
-   for n,l in enumerate(open(sys.argv[1],encoding='utf-8',errors='replace'),1):
-       s=l.strip()
-       if s.startswith(bt) or s.startswith('~~~'): fence = not fence; continue
-       if fence or len(s)<60 or s[:1] in '|>' or s.startswith('![') or re.match(r'^\[\d+\]',s): continue
-       c=len(s); w=len(s.split()) or 1
-       if c/w>50: print(n, round(c/w), s[:60])" "raw/<stem>.md"
-   ```
-   `COLLAPSED` from **either** the mean or probe (a) → the source **cannot be research** (Depth override):
-   compile at standard, say so in the Step 8 report, and offer `--agent-convert` or a different capture
-   route if the owner wants it quotable.
-   A high ratio with ≥10% CJK is **not** a collapse — Chinese and Japanese have no inter-word spaces, so
-   word counts are meaningless there while quoting works fine. The compatibility thresholds are
-   set by judgement, unmeasured for a new corpus. Review them with known clean and damaged captures.
-   Probe (b) is read, never counted: glyph padding and data-URI blobs can create false positives.
+3b. **Conversion-quality check (converted files only).** Before reading a converted file, read `.claude/skills/ingest/reference/step-0-3b-collapse-check.md` (a path from the vault root), and run its probes.
 3c. **Conversion score — the scripted check (every file carrying `converted_by:`; register entry 2026-09-08).**
    Its compatibility thresholds require review against the local labelled corpus. Run it on every
    conversion after the sanitiser and its post-check, and on every `.md` capture whose frontmatter carries
@@ -576,6 +509,7 @@ Otherwise (`.pdf`, `.pptx`, `.docx`, `.xlsx`, `.png`/`.jpg`, `.mp3`/`.wav`, `.ht
      and raises **no `flagged:` line by itself**: read the verdict line — API-docs captures fire the long-run
      rate on `BetaMessageParam`-shaped identifiers, READMEs the share on product names — and flag it only
      where the damage is real (a non-paper capture can read `suspect` with nothing damaged).
+   - **Reach — does the capture reach the end its own contents list names?** Each verdict line ends with `reach: complete`, `reach: truncated` or `reach: not checked`, its note in brackets. The scorer takes the capture's longest list of links to its own sections as its contents list and looks for the list's last entry as a heading. `truncated` means it is not there, so the capture stops short of its own contents or lost those headings in conversion; the note names the missing entries and the capture's last heading. It makes the line `suspect` whatever the five measures read, in either scope: name it under `Suspect conversions:` with its note, append `· reach truncated` to the `flagged:` line below, and take a complete re-capture before compiling anything from past the cut. `not checked` (no contents list, or one too few of whose entries are headings to be the capture's own) is reported as not checked, never as complete; the `SCORED:` summary counts the three apart (`reach complete <n> · truncated <n> · not checked <n>`). The verdict word `clean` and exit 0 belong to the five measures and say nothing of reach: a `clean` line reading `reach: not checked` has an unknown end. A cut inside the last section, after its heading, reads complete.
    - Copy the verdict, the five measures and the scope, in the verdict line's order, into the provenance block's `conversion_score:` line
      (the template in step 3), a measure the scorer reads `n/a` with its reason as printed (e.g.
      `recovery n/a (reference unreadable (readable-words 0.000, letter density 0.003))`), e.g.
@@ -621,6 +555,9 @@ Otherwise (`.pdf`, `.pptx`, `.docx`, `.xlsx`, `.png`/`.jpg`, `.mp3`/`.wav`, `.ht
 - Read the source Markdown in full.
 - If it references images worth keeping, download them into `assets/figures/` and read them separately
   (LLMs can't read inline-image Markdown in one pass).
+- If a source has external image URLs worth keeping, download them into `assets/figures/` with a
+  descriptive name and rewrite the link to `![[name.png]]` in the compiled page, never in the raw file, so
+  it works offline.
 - If the clip is mainly a **pointer to a richer primary source** (a docs page, repo, or article URL),
   **follow that link** and fetch the real source by Step 0's URL routes, never WebFetch — compile
   from the source, not the stub.
@@ -661,7 +598,7 @@ links don't break after the move. A review that starts before the sort meets pla
 not exist yet: its brief maps each planned path to the file's current inbox path and names the
 pending move.
 
-**Compile routing — G3 and G4.** The routed workflow uses these carriers: (a) `.claude/skills/delegate/templates/brief-compile.md` carries the two gate-added clauses (the source page states the source's own provenance — publisher, date, URL; any sentence about a linked page uses only that page's or the raw's words), the CONTEXT NOTES slot and the `## Anomalies` report section; (b) the Verify step above scores every lane compile against the raw — fabrication · coverage · tier · structure · integration · language · anomalies, plus `claims` in parallel mode — before the head accepts it. **Mode gate (2026-09-04):** this routed default applies under the `multi` regime (owner-set, or head-resolved for the run under delegation `auto`, 2026-09-04). Under `single` the head compiles in-session unless an instrument-rule reason holds for that source — a batch it cannot hold (reason (b), which is Parallel mode below), or context isolation its watermark bands demand (reasons (c)/(d)) — and it may propose ONE verify lane for a high-stakes in-head compile, once (delegate skill §1). Default executor for a single-source compile in `multi`: a `wiki-compile` lane, at the class's per-call pick (delegate skill §2), at the run's authorised depth range — standard and research are gated (G3, G4); concise is ungated (a lane that chooses it is covered by the verify leg; the routing design page records the residual); estimate the current installation's index and source load for the cost rule; a 2–5 source `auto` batch routes one lane at a time (two routed lanes writing network pages concurrently is Parallel mode's race surface, and that shape takes Parallel mode's claims); the head keeps the resume pre-flight, the spawn record (echoed per `pre-report`; under `auto` the owner's `/ingest` invocation is the go for this single lane, whose whitelist is the ingest's own output — delegate skill §3 slot 0, dated clause), the Verify step and the close-out. When routed: the lane runs with the shape the gates tested — it writes the source page and the warranted network pages, its own index line and log entry under the §2.2 ingest exception, and sorts the raw; the head's post-lane check is the verify step plus Step 7's controls plus a full read of every page whose tier the lane raised (§4.6: delegation never raises a tier unread); §4.4 conflict settlement and the research-depth key-claim spot-check stay head-side; the head's close-out log entry, always written for a routed run beside the lane's, carries the verify verdict, the stamp mechanism and the `fable share` meter line; the spawn record keeps the full meter. **Re-gate runbook (rule 7; delegate skill §2):** a re-gate runs the paired fixture form — the parity store's `g34v2` fixture builder, scope parser, verify-dir stager and verdict script — with a fresh-session head arm (`claude -p --model <the head's model id> --effort max` in a snapshot-equal fixture, its transcript effort confirmed; the head's model is opus 5.5 unless the owner names fable or the user's own rules put the session on Fable, owner ruling 2026-09-29) against two routed lanes on the current carriers. A depth's second routed use no longer owes one: the standard-depth re-gate has run, the research-depth one is retired, and both routed defaults stand, every lane compile keeping its verify leg (see **Vault records** below). The runbook stays the procedure for a re-gate another rule triggers, such as a change to `wiki-compile`'s default model (delegate skill §2).
+**Compile routing — G3 and G4.** The routed workflow uses these carriers: (a) `.claude/skills/delegate/templates/brief-compile.md` carries the two gate-added clauses (the source page states the source's own provenance — publisher, date, URL; any sentence about a linked page uses only that page's or the raw's words), the CONTEXT NOTES slot and the `## Anomalies` report section; (b) the Verify step above scores every lane compile against the raw — fabrication · coverage · tier · structure · integration · language · anomalies, plus `claims` in parallel mode — before the head accepts it. **Mode gate:** this routed default applies under the `multi` regime (owner-set, or head-resolved for the run under delegation `auto`). Under `single` the head compiles in-session unless an instrument-rule reason holds for that source — a batch it cannot hold (reason (b), which is Parallel mode below), or context isolation its watermark bands demand (reasons (c)/(d)) — and it may propose ONE verify lane for a high-stakes in-head compile, once (delegate skill §1). Default executor for a single-source compile in `multi`: a `wiki-compile` lane, at the class's per-call pick (delegate skill §2), at the run's authorised depth range — standard and research are gated (G3, G4); concise is ungated (a lane that chooses it is covered by the verify leg; the routing design page records the residual); estimate the current installation's index and source load for the cost rule; a 2–5 source `auto` batch routes one lane at a time (two routed lanes writing network pages concurrently is Parallel mode's race surface, and that shape takes Parallel mode's claims); the head keeps the resume pre-flight, the spawn record (echoed per `pre-report`; under `auto` the owner's `/ingest` invocation is the go for this single lane, whose whitelist is the ingest's own output — delegate skill §3 slot 0, dated clause), the Verify step and the close-out. When routed: the lane runs with the shape the gates tested — it writes the source page and the warranted network pages, its own index line and log entry under the §2.2 ingest exception, and sorts the raw; the head's post-lane check is the verify step plus Step 7's controls plus a full read of every page whose tier the lane raised (§4.6: delegation never raises a tier unread); §4.4 conflict settlement and the research-depth key-claim spot-check stay head-side; the head's close-out log entry, always written for a routed run beside the lane's, carries the verify verdict, the stamp mechanism and the `fable share` meter line; the spawn record keeps the full meter. **Re-gate runbook (rule 7; delegate skill §2):** a re-gate runs the paired fixture form — the parity store's `g34v2` fixture builder, scope parser, verify-dir stager and verdict script — with a fresh-session head arm (`claude -p --model <the head's model id> --effort max` in a snapshot-equal fixture, its transcript effort confirmed; the head's model the one the routing table and the user's own rule on Fable seats give the session) against two routed lanes on the current carriers. A depth's second routed use no longer owes one: the standard-depth re-gate has run, the research-depth one is retired, and both routed defaults stand, every lane compile keeping its verify leg (see **Vault records** below). The runbook stays the procedure for a re-gate another rule triggers, such as a change to `wiki-compile`'s default model (delegate skill §2).
 
 ### Step 4 — Network the knowledge (entities · tools · concepts · models · benchmarks)
 
@@ -722,6 +659,11 @@ GPT, Llama) → `wiki/models/`, **benchmark** (any eval dataset named — e.g. A
    its year, in its sentence, after one of the words the weekly listing reads (until, ends on,
    expires, valid to, closes on, deadline, due). It sets no flag. A step that must be taken on that
    date is a dated line in the calendar.
+5. **A tool page's procedure section carries its kind line.** Where a tool page has a section its
+   reader runs step by step (an install, a set-up, how to run it), write `Kinds: procedure` on the
+   line directly under that section's heading (CLAUDE.md §4, Kinds). Its other sections, and every
+   section of the other knowledge pages, keep their first guess, fact, and carry no line. The line
+   is the agent's reading of the section and changes no word the source gave.
 
 **Models & benchmarks link bidirectionally** (CLAUDE.md §4.5): add this paper under the model/benchmark
 page's `## Appears in`, and list the models/benchmarks the paper uses in the source page's `## Related`
@@ -732,14 +674,7 @@ A single source typically touches **10–15 wiki pages** via cross-links. No orp
 gets a `## Related` section.
 
 ### Step 5 — Update the registries
-- **First-run bootstrap**: if `wiki/index.md` or `wiki/log.md` is missing (a fresh clone), create it first
-  — an empty `index.md` with the standard `## Sources / Entities / Tools / Models / Benchmarks / Concepts
-  / Syntheses / Experience / Developments / Maps / User` headers, and a `log.md` seeded with one `setup` entry. On this
-  same fresh-vault branch, **once**, ensure the graph colour palette: run
-  `python3 .claude/skills/lint/apply-palette.py --apply` (idempotent — a no-op if the shipped palette is
-  intact; restores it if a fresh clone had `colorGroups` wiped by Obsidian). If it prints `APPLIED…`, tell
-  the user to reload Obsidian with the graph view closed. This runs **only** here (registries missing),
-  never on a normal ingest. Then proceed.
+- **First-run bootstrap**: where `wiki/index.md` or `wiki/log.md` is missing (a fresh clone), read `reference/first-run-bootstrap.md`, beside this file, before the first registry write.
 - **`wiki/index.md`** → add each new page under its type heading (Sources / Entities / Tools / Models /
   Benchmarks / Concepts / Syntheses / …) with a one-line desc; sections are **thematically clustered,
   not alphabetical** — place the new line beside its nearest relations, not at the section tail.
@@ -763,6 +698,18 @@ gets a `## Related` section.
   line still finds the old text after a rename.
 
 ### Step 6 — Sort the raw source (this vault's archive design)
+
+*Kept here from CLAUDE.md §3, whose line there points here; the § numbers in it are CLAUDE.md's.*
+
+1. New sources land in **`raw/` (root)** — via Obsidian Web Clipper, the `defuddle` skill, or manual drop.
+2. **`/ingest`** processes everything sitting in the root (it ignores files already inside subfolders).
+3. After a file is fully compiled into the wiki, **move it** into the matching category subfolder.
+
+**Sort each processed file by content + `source:` URL** into the matching `raw/` subfolder (the §2 map names them; the full type→folder table lives in the `ingest` skill, Step 6).
+
+**Duplicate handling:** reviews are their own category
+(`raw/7-reviews/`), never duplicates.
+
 Only after Steps 3–5 are confirmed done, **move** the source out of the `raw/` root into the
 matching category subfolder with a plain shell `mv -n`, never the link-aware `obsidian-cli` move, by the
 sort procedure below (**never edit file contents**, though you MAY

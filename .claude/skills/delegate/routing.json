@@ -14,7 +14,7 @@
     {
       "from": "Routing and rounds",
       "layer": "core",
-      "text": "xhigh is the default for most work, and important, long-chain, essential or hard work takes max, with its reason given; the rule is not rigid (owner, 2 and 3 October 2026). Status 13 November 2026: max as the starting point lapsed by the owner's yes to \"One owner per job\" (the delegate skill, §1): a seat starts at its row's default, and max comes after a not-ready review. Status 20 November 2026: a clear, checkable job starts at high (the builder, verifier, wiki-compile and memory-hunter rows); design, design review, code that guards and writing for readers outside the vault stay at xhigh or above, as their rows set, and a critic or a reflector on a closed check, which is a build or a claim list read against a written spec, starts at high."
+      "text": "A seat starts at its row's default: high for a clear, checkable job (the builder, verifier, wiki-compile and memory-hunter rows, and a critic or a reflector on a closed check, which is a build or a claim list read against a written spec), and xhigh or above for design, design review, code that guards and writing for readers outside the vault, as their rows set; max comes after a not-ready review, or at the start only as the delegate skill's §2 sets, with its reason (owner, 2 and 3 October and 13 November 2026, the last his yes to \"One owner per job\" in the delegate skill, §1)."
     },
     {
       "from": "Routing and rounds",
@@ -24,7 +24,7 @@
     {
       "from": "delegate skill §2",
       "layer": "core",
-      "text": "The test, applied to the task in hand: a closed and precise brief → the anchor (`high` for the classes whose usual job is clear and checkable, builder, verifier, wiki-compile and memory-hunter, since 20 November 2026; `xhigh` for planner, or `high` for a closed one-leg task), and `xhigh` where the job is design, code that guards or writing for readers outside the vault, as the \"Routing and rounds\" row's status of 20 November 2026 sets (recorded against the class anchor with that reason); on opus `max` only after an `xhigh` attempt failed, or for a genuinely hard or very extensive task, because max is slow and costly (owner ruling 2026-09-22 19:0x BST, which moved the `critic` and `reflector` Claude-half anchors from `max` to `xhigh`: `max` for a framework-changing or extensive review, `xhigh` for a narrow second pass, and since 20 November 2026 `high` for a closed check, which is a build or a claim list read against a written spec); `gate-judge` is fixed at `xhigh`."
+      "text": "The test, applied to the task in hand: a closed and precise brief → the anchor (`high` for the classes whose usual job is clear and checkable, builder, verifier, wiki-compile and memory-hunter; `xhigh` for planner, or `high` for a closed one-leg task), and `xhigh` where the job is design, code that guards or writing for readers outside the vault, as the \"Routing and rounds\" row sets (recorded against the class anchor with that reason); a closed check, which is a build or a claim list read against a written spec, starts at `high`; on opus `max` only after an `xhigh` attempt failed, or for a genuinely hard or very extensive task, because max is slow and costly (owner ruling 2026-09-22 19:0x BST); a review's effort, like every pick, is a default the lead departs from by what the review demands, its reason recorded; `gate-judge` is fixed at `xhigh`."
     },
     {
       "from": "delegate skill §2",
@@ -35,25 +35,31 @@
       "class": "builder",
       "from": ".claude/agents/builder.md",
       "layer": "core",
-      "text": "opus (Opus 5.5) by default for every build, the closed-work model; high the anchor for a clear, checkable build (since 20 November 2026), xhigh where the build is design or code that guards or after a failed high attempt, max only after a failed xhigh attempt or for a genuinely hard or very extensive build; sonnet per call under the delegate skill §2 test, the reason recorded (owner ruling 2026-11-01)."
+      "text": "opus (Opus 5.5) by default for every build, the closed-work model; high the anchor for a clear, checkable build, xhigh where the build is design or code that guards or after a failed high attempt, max only after a failed xhigh attempt or for a genuinely hard or very extensive build; sonnet per call under the delegate skill §2 test, the reason recorded (owner ruling 2026-11-01)."
     },
     {
       "class": "memory-hunter",
       "from": ".claude/agents/memory-hunter.md",
       "layer": "core",
-      "text": "per call: opus whenever relevance needs judgement, sonnet only for a closed one-leg lookup with the reason recorded (delegate skill §2 rule of 2026-09-06); the default is opus (Opus 5.5) at high (since 20 November 2026), xhigh after a failed high attempt."
+      "text": "per call: opus whenever relevance needs judgement, sonnet only for a closed one-leg lookup with the reason recorded (delegate skill §2 rule of 2026-09-06); the default is opus (Opus 5.5) at high, xhigh after a failed high attempt."
     },
     {
       "class": "verifier",
       "from": ".claude/agents/verifier.md",
       "layer": "core",
-      "text": "per call: opus whenever the claims may need reasoning rather than lookup, a lower model only for a closed mechanical list with the reason recorded; verification is closed work, so opus (Opus 5.5) at high (since 20 November 2026), xhigh after a failed high attempt, max only after a failed xhigh or for a genuinely hard or very extensive claim list (delegate skill §2 rules of 2026-09-06 and 2026-09-22)."
+      "text": "per call: opus whenever the claims may need reasoning rather than lookup, a lower model only for a closed mechanical list with the reason recorded; verification is closed work, so opus (Opus 5.5) at high, xhigh after a failed high attempt, max only after a failed xhigh or for a genuinely hard or very extensive claim list (delegate skill §2 rules of 2026-09-06 and 2026-09-22)."
     },
     {
       "class": "wiki-compile",
       "from": ".claude/agents/wiki-compile.md",
       "layer": "core",
-      "text": "opus (Opus 5.5) by default for every compile, the closed-work model (sonnet per call under the delegate skill §2 test, the reason recorded; owner ruling 2026-11-01), at high (since 20 November 2026), xhigh after a failed high attempt, max only after a failed xhigh or for a genuinely hard or very extensive paper."
+      "text": "opus (Opus 5.5) by default for every compile, the closed-work model (sonnet per call under the delegate skill §2 test, the reason recorded; owner ruling 2026-11-01), at high, xhigh after a failed high attempt, max only after a failed xhigh or for a genuinely hard or very extensive paper."
+    },
+    {
+      "class": "searcher",
+      "from": ".claude/agents/searcher.md",
+      "layer": "core",
+      "text": "opus (Opus 5.5) by default, the model every Claude seat takes (owner rulings of 2026-09-22 and 2026-09-29); sonnet per call only for a closed one-leg lookup, the reason recorded; high, the cheaper end of the table's anchors, by default, since a search whose every finding sits beside the link whose own text states it is a clear and checkable job; xhigh after a failed high attempt, max only after a failed xhigh or for a genuinely hard or very extensive search. Its lanes alone of the Claude classes hold WebFetch (owner decision of 2026-12-06)."
     }
   ],
   "order": {
@@ -563,6 +569,52 @@
         "Read",
         "Grep",
         "Glob"
+      ],
+      "skills": {
+        "default": [
+          "lane-core"
+        ],
+        "extras": []
+      },
+      "mcp": {
+        "default": [],
+        "grantable": []
+      },
+      "cache": "1h",
+      "gate": "Local gate evidence is not distributed; validate changes with the routing procedure.",
+      "dated": "Defaults are release configuration; record local changes with their evidence."
+    },
+    "searcher": {
+      "layer": "core",
+      "model": {
+        "options": [
+          "sonnet",
+          "opus"
+        ],
+        "default": "opus"
+      },
+      "effort": {
+        "options": [
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "default": "high"
+      },
+      "grants": {
+        "default": [],
+        "extras": [
+          "wiki",
+          "raw"
+        ]
+      },
+      "writes": [],
+      "tools": [
+        "Read",
+        "Grep",
+        "Glob",
+        "WebSearch",
+        "WebFetch"
       ],
       "skills": {
         "default": [

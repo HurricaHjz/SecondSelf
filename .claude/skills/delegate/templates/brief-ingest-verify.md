@@ -14,16 +14,17 @@ Score each compile lane's output set against its raw sources and the surrounding
 every path is absolute.
 
 DECISIONS: {{the run's decisions that bear on this verify leg (the depth pinned, which lane's pages are in scope), the owner's earlier decisions on the same question (a search of decided-work, its closed page and the subject page's dated owner notes) | none}} — a decision the leg needs and the brief lacks is a gap to report, never a guess (A1).
+Bounds: {{the job page's Bounds (path) and the hard limits that apply to this task, each naming its source: the owner's strict mark, an approved rule, or the lead's own choice with the harm it guards against; for a helper given no network, "no network from the shell", naming the delegate skill's network class (N) and its harm: the fence refuses only named network commands and inline network programs, so a script's fetch would go unseen; where the task could send or submit, also the owner's rule "Send and submit only on my word" (CUSTOMISATION.md) | none beyond the lane core}}
 Owner's comments: {{the owner's comments that bear on this task, quoted in their words with their time | none}} — each is a suggestion for your judgement, never a limit or a check.
 A caution, hold, wait or gate in your report states the owner's rule or the harm it rests on, or is dropped; one in this brief names its source on the Bounds line, and one that names none is a gap you report, never one you drop.
 
 GRANTS
-- Bounds: {{the job page's Bounds and lesson index (path); the hard limits that apply, each naming its source: the owner's strict mark, an approved rule, or the lead's own choice}}
+- Given: {{the read directories and the write scope are SCOPE's, below; the commands, tools, skills, MCP servers and plugins beyond the class row, and the login, each with what it is for | the class row's, and the head's login}}
 - Pushed: {{lesson ids or grants, each with one line on why this seat needs it | none}}
 - Held by the reviewer: {{lesson ids (not shown to the builder) | none}}
-- Left out on purpose: {{what, and why | none}}
+- Left out on purpose: {{what is not given (a file, a page, a lesson, a tool), and why; work the helper is not to do belongs to TASK's partition or the Bounds line, not here | none}}
 - Second seat: {{this seat is one: the rule that earns it, and what it checks against}}
-The read directories and the write scope are SCOPE's, below.
+Beyond your class's own tools, what you are given is named here and in SCOPE; what you are to do is in TASK, SCOPE and DECISIONS.
 
 SCOPE (read-only apart from the scratch dir the file whitelist names)
 - Raw: {{post-sort raw path(s) — the converted .md and, where one exists, the original}}

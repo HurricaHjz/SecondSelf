@@ -61,7 +61,11 @@ UNBOUND_BASH = ("the fence holds only the network commands it names and inline t
                 "programs it lets run (npm, npx, pip, git, renderers, installers, script files) are "
                 "not bound to hosts")
 SEARCH_CLAUDE = "server-side, not bound to named hosts"
-SEARCH_CODEX = "server-side (web_search = live), not bound to named hosts"
+# WebFetch's reach on the one Claude class that holds it (the owner's decision of 6 December 2026);
+# the exclusions are the tools reference's own (WebFetch refuses localhost and any name without a dot).
+FETCH_CLAUDE = ("any address WebFetch accepts (not localhost or a name without a dot); a HOST+ list "
+                "does not bind it")
+SEARCH_CODEX ="server-side (web_search = live), not bound to named hosts"
 CAPTURE_REFUSAL = ("the lane's network grant (LLM_WIKI_LANE_NETWORK) does not name other.test; "
                    "nothing was fetched")
 # The fence's limit in plain words (the owner's choice (a) of 9 November 2026, his walk-through's
@@ -1104,6 +1108,15 @@ class Suite:
         try:
             mcp = f.root / "mcp.json"
             mcp.write_text('{"mcpServers": {}}\n')
+            # The page-reading class (N09h): its name is the one lane.py admits WebFetch on, and its
+            # definition and row both carry the tool, as the shipped `searcher` does.
+            (f.root / "vault/.claude/agents/searcher.md").write_text(
+                "---\nname: searcher\ndescription: fixture\ntools: Read, WebSearch, WebFetch\n---\n"
+                "Fixture role.\n")
+            route = json.loads(f.routing.read_text())
+            route["classes"]["searcher"] = dict(route["classes"]["fixture"],
+                                                tools=["Read", "WebSearch", "WebFetch"])
+            f.routing.write_text(json.dumps(route))
             pb = self.brief(f, "plain.md")
             r = self.start(f, "claude", "U1", pb)
             opened = self.event(f, "U1", "lane-open")
@@ -1113,7 +1126,7 @@ class Suite:
                        and "web_search" not in opened, {"rc": r.returncode, "open": {
                            k: opened.get(k) for k in ("network_unbound", "web_search", "tools")}})
             r = self.start(f, "claude", "U2", pb, cls="fixture-search")
-            opened = self.event(f, "U2", "lane-open")
+            opened = searching = self.event(f, "U2", "lane-open")
             self.check("N09d cannot decide, recorded: a Claude lane holding WebSearch records web_search "
                        "server-side, not bound to named hosts",
                        r.returncode == 0 and "WebSearch" in (opened.get("tools") or [])
@@ -1127,6 +1140,29 @@ class Suite:
                        r.returncode == 0 and str(opened.get("network_unbound", "")).startswith(UNBOUND_BASH)
                        and "tool servers (--mcp-config)" in str(opened.get("network_unbound")),
                        {"rc": r.returncode, "unbound": opened.get("network_unbound"), "stderr": r.stderr[-300:]})
+            r = self.start(f, "claude", "U4", pb, cls="searcher")
+            opened = self.event(f, "U4", "lane-open")
+            settings = {}
+            if opened.get("settings") and Path(opened["settings"]).is_file():
+                settings = json.loads(Path(opened["settings"]).read_text()).get("permissions", {})
+            self.check("N09h cannot decide, recorded: a `searcher` lane holding WebFetch records web_fetch "
+                       "as reaching any address a HOST+ list does not bind, its settings admit WebFetch and "
+                       "deny the built-in web-fetch helper (control: N09d's WebSearch lane records no "
+                       "web_fetch and its settings admit no WebFetch)",
+                       r.returncode == 0 and "WebFetch" in (opened.get("tools") or [])
+                       and opened.get("web_fetch") == FETCH_CLAUDE
+                       and opened.get("web_search") == SEARCH_CLAUDE
+                       and "WebFetch" in (opened.get("settings_allow") or [])
+                       and "WebFetch" in (settings.get("allow") or [])
+                       and settings.get("deny") == ["Agent(web-fetch)"]
+                       and "web_fetch" not in searching
+                       and "WebFetch" not in (searching.get("settings_allow") or [])
+                       and "WebFetch" not in (searching.get("tools") or []),
+                       {"rc": r.returncode, "open": {k: opened.get(k) for k in
+                                                     ("web_fetch", "web_search", "tools", "settings_allow")},
+                        "settings": settings, "control": {k: searching.get(k) for k in
+                                                          ("web_fetch", "tools", "settings_allow")},
+                        "stderr": r.stderr[-300:]})
         finally:
             f.cleanup()
 

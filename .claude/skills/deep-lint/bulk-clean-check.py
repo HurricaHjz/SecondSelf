@@ -52,8 +52,11 @@ The legs (the clean method, section 6; leg E1, a register move, is a stopped par
       row names it as its source; its `replaced_by` is filled, a heading it names exists in AFTER (or on
       the page it links to), a `rewritten` or `merged` row names rows that exist, and a `moved`
       block is byte for byte in its destination.
-  L3  every block of AFTER that is not in BEFORE is a `rewritten` or `merged` row; the bytes added
-      and removed are printed.
+  L3  every block of AFTER that is not in BEFORE is a `rewritten` or `merged` row, or a kind line in
+      its place: the first block after a heading (a blank line between them or not) that lint's
+      reader reads as a kind line, its parse rebuilding the line exactly. A block in that place
+      that starts like a kind line and is not in lint's form fails, with its page and line,
+      whatever row covers it. The bytes added and removed are printed, the kind lines apart.
   S1  AFTER's frontmatter parses; no field but `updated:`, `audited:` and `sources:` changed, and
       `sources:` gained no entry (the clean method, section 4); a required section BEFORE had is
       still there; every link to one of its own headings resolves. Links from other pages to a
@@ -62,11 +65,26 @@ The legs (the clean method, section 6; leg E1, a register move, is a stopped par
       AFTER, or on another lessons page; no label stands twice in AFTER, and the label of an
       `owner` entry moved away is not reused.
 
+Kind lines. L3 keeps no kind list or pattern of its own: it loads lint's `check-kinds.py` from the
+lint skill beside this one (`../lint/check-kinds.py`) and reads each line with that file's
+`read_kind_line` and `near_miss`, so a change to lint's grammar is L3's on the next run. The place is
+read on this program's blocks. Stated limits: a heading inside an HTML comment, or a heading with
+no text (`## `), is a heading here and none to lint, so a kind line under one is accepted here and
+not read by lint. Neither can hide a lost line: L1 reads BEFORE's blocks whatever L3 accepts, and a
+kind line carries no words but its kinds and ids. A rebuild holds that, not lint's pattern: a line
+lint reads is a kind line only where its parse rebuilds it exactly, `Kinds: <kind>` then
+`; <id> <kind>` for each id, every kind one of lint's `KINDS` and every id one token of letters and
+digits; a parse that does not is PROBE FAILED, since lint's reader then reads more than kinds and
+ids as a kind line. The rebuild is checked on every line read, the page's and the control's; the
+in-memory control adds one case, `Kinds: fact and words after it`, which must fail L3.
+
 Premises. A missing or empty BEFORE, a missing AFTER or LEDGER, a file that is not UTF-8, a ledger
 row that is not nine cells (or whose checksum or `held_quotation` cell is malformed), a hold that
-does not have the page, a missing live page, PyYAML not importable, or the in-memory control off:
-PROBE FAILED, exit 2, in both modes. When a leg cannot decide (a destination it cannot read), it
-fails and says why.
+does not have the page, a missing live page, PyYAML not importable, lint's kind line reader missing,
+not loadable, failing when called (an exit among the failures) or reading as a kind line a line its
+parse does not rebuild, or the in-memory control off or not able to run: PROBE FAILED, exit 2, in
+both modes. When a leg cannot decide (a destination it
+cannot read), it fails and says why.
 
 Exit codes
   0  every leg passed; with --trial, the check ran to its verdict, whatever the verdict
@@ -349,6 +367,76 @@ def load_yaml():
     return yaml
 
 
+def load_kind_reader():
+    """Lint's kind line reader, (read_kind_line, near_miss), from the lint skill beside this one,
+    each a test of one line whose every failure, an exit among them, is PROBE FAILED; a line
+    read_kind_line reads is a kind line only where `rebuilds` holds its parse to it."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "lint", "check-kinds.py")
+    _raw, source = read_text(path, "lint's kind line reader")
+    space = {"__name__": "check_kinds"}
+    try:
+        # compile and exec in memory: an import could write bytecode beside lint's file
+        exec(compile(source, path, "exec"), space)
+        functions = space["read_kind_line"], space["near_miss"]
+        known = tuple(space["KINDS"])
+    except BaseException as error:      # SystemExit too: a reader that exits must not end the check
+        raise ProbeFailed("lint's kind line reader cannot be loaded from %s (%s: %s)"
+                          % (path, type(error).__name__, error))
+
+    def guarded(name, function, judge):
+        def test(line):
+            try:
+                return judge(line, function(line))
+            except ProbeFailed:
+                raise
+            except BaseException as error:
+                raise ProbeFailed("lint's %s cannot read %r (%s: %s)"
+                                  % (name, line[:60], type(error).__name__, error))
+        return test
+
+    def kind_line(line, parse):
+        return rebuilds(line, parse, known)
+
+    def answer(_line, said):
+        return bool(said)
+    return (guarded("read_kind_line", functions[0], kind_line),
+            guarded("near_miss", functions[1], answer))
+
+
+def rebuilds(line, parse, known):
+    """Whether lint's parse of `line`, (kind, [(id, kind)]) or None, makes it a kind line. None is
+    none. Any other parse must rebuild `line` exactly, `Kinds: <kind>` then `; <id> <kind>` for
+    each id, every kind one of `known` (lint's KINDS) and every id one token of letters and digits;
+    else lint's reader reads more than kinds and ids as a kind line, and that is PROBE FAILED."""
+    if parse is None:
+        return False
+    kind, parts = parse
+    parts = [tuple(part) for part in parts]
+    one_token = all(len(p) == 2 and isinstance(p[0], str) and p[0].isalnum() for p in parts)
+    if (one_token and kind in known and all(p[1] in known for p in parts)
+            and "Kinds: " + kind + "".join("; %s %s" % p for p in parts) == line):
+        return True
+    raise ProbeFailed("lint's read_kind_line reads %r as a kind line, parsed as %s, which does not "
+                      "rebuild it from lint's kinds and one-token ids alone"
+                      % (line[:80], repr(parse)[:120]))
+
+
+def kind_places(blocks, kind_reader):
+    """The blocks in a kind line's place, the first block after a heading, as lint's reader reads
+    them: ({text: [kind lines]}, {text: [near misses]})."""
+    read, near_miss = kind_reader
+    found, missed = collections.defaultdict(list), collections.defaultdict(list)
+    for above, blk in zip(blocks, blocks[1:]):
+        if above.kind != "heading":
+            continue
+        line = blk.text.split("\n")[0].rstrip("\r")
+        if "\n" not in blk.text and read(line):
+            found[blk.text].append(blk)
+        elif near_miss(line):
+            missed[blk.text].append(blk)
+    return found, missed
+
+
 def parse_front(yaml, front):
     try:
         value = yaml.load(front, Loader=yaml.BaseLoader)
@@ -365,9 +453,10 @@ def as_list(value):
     return list(value) if isinstance(value, list) else [value]
 
 
-def check(args, hold_name, hold_raw, live_raw, before_raw, before, after, rows, yaml):
+def check(args, hold_name, hold_raw, live_raw, before_raw, before, after, rows, yaml, kind_reader):
     """The legs, as {leg: [failure lines]}, with the notes and listings printed beside them.
-    args.wiki may be None (the in-memory control): what needs other pages is then not read."""
+    args.wiki may be None (the in-memory control): what needs other pages is then not read.
+    `kind_reader` is lint's kind line reader, as load_kind_reader gives it."""
     page = args.page
     stem = os.path.splitext(os.path.basename(page))[0].lower()
     fails = collections.OrderedDict((leg, []) for leg in
@@ -488,7 +577,8 @@ def check(args, hold_name, hold_raw, live_raw, before_raw, before, after, rows, 
         if row["class"] == "expired" and not RE_DATE.search(row["replaced_by"]):
             notes.append("%s: an expired fact whose replaced_by carries no end date" % where)
 
-    # L3: every new block of AFTER is a rewritten or merged row; the bytes either way.
+    # L3: every new block of AFTER is a rewritten or merged row, or a kind line in its place as lint's
+    # reader reads it; a near miss in that place fails; the bytes either way, the kind lines apart.
     new_cover = collections.Counter()
     for row in new:
         span = n_span[row["number"]]
@@ -498,19 +588,46 @@ def check(args, hold_name, hold_raw, live_raw, before_raw, before, after, rows, 
             continue
         for k in span:
             new_cover[a_blocks[k].text] += 1
-    added = removed = 0
+    # A kind line is accepted as far as AFTER holds more of it in a kind line's place than BEFORE;
+    # a near miss there fails as far as AFTER holds more of it there than BEFORE, row or none.
+    a_kind, a_miss = kind_places(a_blocks, kind_reader)
+    b_kind, b_miss = kind_places(b_blocks, kind_reader)
+    missed = collections.Counter()
+    for text, spots in a_miss.items():
+        excess = len(spots) - len(b_miss.get(text, []))
+        if excess <= 0:
+            continue
+        missed[text] = excess
+        # text alone cannot tell which of identical lines is new, so every one is named
+        spot_lines = ", ".join(str(b.start) for b in spots)
+        where = ("line %s" % spot_lines if len(spots) == 1 else "lines %s (%d there in AFTER, %d in "
+                 "BEFORE)" % (spot_lines, len(spots), len(spots) - excess))
+        fails["L3"].append("%s %s: \"%s\" stands in a kind line's place (the first line with text "
+                           "after its heading) and is not in the form lint's check-kinds.py reads"
+                           % (page, where, text.split("\n")[0][:160]))
+    added = removed = kind_lines = kind_bytes = 0
     for text, n in count_a.items():
         extra = n - count_b.get(text, 0)
         if extra > 0:
-            added += extra * len(text.encode())
-            if extra > new_cover.get(text, 0):
-                blk = next(b for b in a_blocks if b.text == text)
-                fails["L3"].append("AFTER lines %d-%d (%s) are new and no rewritten or merged row: "
-                                   "\"%s\"" % (blk.start, blk.end, blk.kind, first_words(text)))
+            kind = min(extra, max(0, len(a_kind.get(text, [])) - len(b_kind.get(text, []))))
+            kind_lines += kind
+            kind_bytes += kind * len(text.encode())
+            added += (extra - kind) * len(text.encode())
+            if extra - kind - missed[text] > new_cover.get(text, 0):
+                placed = a_kind.get(text, []) + a_miss.get(text, [])
+                blk = next((b for b in a_blocks if b.text == text and b not in placed),
+                           next(b for b in a_blocks if b.text == text))
+                read_kind = kind_reader[0]
+                hint = (" (it is in lint's kind line form, but a kind line is the first line with "
+                        "text after a heading)" if "\n" not in text and read_kind(text.rstrip("\r"))
+                        else "")
+                fails["L3"].append("AFTER lines %d-%d (%s) are new and no rewritten or merged row%s: "
+                                   "\"%s\"" % (blk.start, blk.end, blk.kind, hint, first_words(text)))
     for text, n in count_b.items():
         removed += max(0, n - count_a.get(text, 0)) * len(text.encode())
-    notes.append("L3 bytes: BEFORE %d · AFTER %d · blocks added %d bytes · blocks removed %d bytes"
-                 % (len(before.encode()), len(after.encode()), added, removed))
+    notes.append("L3 bytes: BEFORE %d · AFTER %d · blocks added %d bytes, kind lines apart · kind "
+                 "lines added %d, %d bytes · blocks removed %d bytes"
+                 % (len(before.encode()), len(after.encode()), added, kind_lines, kind_bytes, removed))
 
     # Q1 and Q2: no quotation in AFTER that BEFORE does not hold byte for byte.
     b_quote_blocks = {b.text for b in b_blocks if b.kind == "quote"}
@@ -677,22 +794,43 @@ CONTROL_BEFORE = ("---\ntitle: control\ntype: development\nupdated: 2026-01-01\n
                   "A paragraph that stays.\n\n> his words, never altered\n\n## Sources Used\n- one\n")
 
 
-def control(yaml):
+def control(yaml, kind_reader):
     """The real legs on a page built here and kept nowhere: one character changed inside a
-    quotation must fail Q1, Q3, L1 and L3, and the identical candidate must pass every leg. Run
-    before every check, so a pass carries its positive control on the same run."""
+    quotation must fail Q1, Q3, L1 and L3, and the identical candidate must pass every leg; kind
+    lines added under two headings (one after a blank line) must pass every leg, a kind line with
+    words after its kind and a near miss in a kind line's place must each fail L3 alone, and a line
+    lost beside a kind line must fail L1 alone. Run before every check, so a pass carries its
+    positive control on the same run; any error while it runs is PROBE FAILED."""
     class Args:
         page, wiki, hold, dest = "wiki/control.md", None, "control.hold.md", []
     raw = CONTROL_BEFORE.encode("utf-8")
     altered = CONTROL_BEFORE.replace("never altered", "never alterd")
-    for after, expect in ((altered, ["Q1", "Q3", "L1", "L3"]), (CONTROL_BEFORE, [])):
-        fails, _notes = check(Args, "filed copy control.hold.md", raw, raw, raw, CONTROL_BEFORE,
-                              after, [], yaml)
+    kinded = (CONTROL_BEFORE.replace("# Control\n\n", "# Control\n\nKinds: fact\n")
+              .replace("## Sources Used\n", "## Sources Used\nKinds: rule\n"))
+    for name, after, expect in (
+            ("the altered candidate", altered, ["Q1", "Q3", "L1", "L3"]),
+            ("the identical candidate", CONTROL_BEFORE, []),
+            ("the candidate with kind lines", kinded, []),
+            # a kind line carries no words: a reader that took this one would let words in unledgered
+            ("the candidate with words after a kind",
+             CONTROL_BEFORE.replace("# Control\n\n", "# Control\n\nKinds: fact and words after it\n"),
+             ["L3"]),
+            ("the candidate with a near miss",
+             CONTROL_BEFORE.replace("# Control\n\n", "# Control\nkinds: fact\n"), ["L3"]),
+            ("the candidate with a line lost beside a kind line",
+             CONTROL_BEFORE.replace("A paragraph that stays.", "Kinds: fact"), ["L1"])):
+        try:
+            fails, _notes = check(Args, "filed copy control.hold.md", raw, raw, raw, CONTROL_BEFORE,
+                                  after, [], yaml, kind_reader)
+        except ProbeFailed:
+            raise
+        except BaseException as error:
+            raise ProbeFailed("the in-memory control could not run: %s raised %s: %s"
+                              % (name, type(error).__name__, error))
         got = [leg for leg, lines in fails.items() if lines]
         if got != expect:
             raise ProbeFailed("the in-memory control is off: %s failed %s, expected %s"
-                              % ("the altered candidate" if expect else "the identical candidate",
-                                 got or "nothing", expect or "nothing"))
+                              % (name, got or "nothing", expect or "nothing"))
 
 
 def main(argv=None):
@@ -727,9 +865,12 @@ def main(argv=None):
             dests.append((rel, path))
         args.dest = dests
         yaml = load_yaml()
-        control(yaml)
+        kind_reader = load_kind_reader()
+        control(yaml, kind_reader)
         print("CONTROL+ in memory: a quotation changed by one character fails Q1, Q3, L1 and L3; "
-              "the identical candidate passes every leg")
+              "the identical candidate passes every leg; kind lines added under headings pass, a "
+              "kind line with words after its kind and a near miss in a kind line's place each fail "
+              "L3, and a line lost beside a kind line fails L1")
         before_raw, before = read_text(args.before, "BEFORE")
         if not before_raw.strip():
             raise ProbeFailed("BEFORE is empty: there is no page to check against: %s" % args.before)
@@ -750,7 +891,7 @@ def main(argv=None):
             raise ProbeFailed("no live page at %s" % live)
         live_raw = read_text(live, "the live page")[0]
         fails, notes = check(args, hold_name, hold_raw, live_raw, before_raw, before, after, rows,
-                             yaml)
+                             yaml, kind_reader)
     except ProbeFailed as failure:
         print("PROBE FAILED: %s" % failure)
         return 2

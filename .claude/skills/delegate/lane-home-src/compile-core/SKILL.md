@@ -187,6 +187,10 @@ Add the links the source warrants, and only the pages the schema warrants.
   page, and a one-paragraph page carries no behaviour the fact would not. Create a tool, entity or
   concept page only where it has enough substance for the `## Definition` and `## Key Points` the
   schema requires. Models and benchmarks keep their rule above: they get pages either way.
+- **A tool page's procedure section carries its kind line.** Where a tool page has a section its
+  reader runs step by step (an install, a set-up, how to run it), write `Kinds: procedure` on the
+  line directly under that section's heading. Its other sections, and every section of the other
+  knowledge pages, keep their first guess, fact, and carry no line.
 - Every page you write ends with a `## Related` section carrying at least one link (no orphans),
   and every link you write resolves to a real page or to a target in your emitted claims.
 

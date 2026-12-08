@@ -665,10 +665,14 @@ def legs(s):
         field = rc.get("model_checks") or {}
         held = dict((h.get("item"), h.get("why")) for h in field.get("held") or [])
         line = [x for x in out.splitlines() if x.startswith("close: model checks:")]
-        ok = (code == 0 and field.get("verified") == 2 and field.get("unverified") == 1 and
+        # The close's own last check (fault entry 2026-11-28 16:52 b) reads the session again and
+        # finds the helper-family record, so item3 too is held as unverified, and the count is two.
+        ok = (code == 0 and field.get("verified") == 2 and field.get("unverified") == 2 and
               field.get("confirmed") == 0 and held == {"item2": "unverified",
-                                                       "item3": "no check after it"}
-              and len(line) == 1 and "2 verified, 1 unverified, 0 confirmed" in line[0])
+                                                       "item3": "unverified"}
+              and not field.get("missing")
+              and len(rc.get("close_model_checks") or []) == 1
+              and len(line) == 1 and "2 verified, 2 unverified, 0 confirmed" in line[0])
         s.leg("H13", ok, "exit %d · run-close.model_checks %s · line %s" % (
             code, json.dumps(field)[:200], (line or ["none"])[0][:160]))
 
@@ -799,19 +803,24 @@ def legs(s):
                           code, mc.get("verdict"), mc.get("primary_n"), control))
 
     # H21 (reviewer V-T2a, Fold H1; the run lead's provisional acceptance reading): an item
-    # finished while the check reads unverified is recorded done-unverified, never done, and the
-    # close and the console count it held for the owner; the close still runs. Both modes;
-    # through item-done and through the boundary: must fire (an unverified check), must not
-    # fire (a verified check covers the item: it still reads done) and cannot decide (no check
-    # of the session before the completion).
+    # finished while the check reads unverified is recorded done-unverified, never done; the
+    # close still runs. Both modes; through item-done and through the boundary: must fire (a
+    # check that read the model and doubted it, a helper-family record: held for the owner),
+    # missing (no transcript, so no check can be made, the close's own included: its model
+    # check missing, never held and never done; fault entry 2026-11-28 16:52 b), must not fire
+    # (a verified check covers the item: it still reads done) and no check before it (the
+    # close's own last check verifies it: done).
     if s.want("H21"):
         for mode in ("trial", "enforce"):
-            for name in ("fire", "notfire", "cannot", "boundary-fire", "boundary-notfire"):
-                fx = Fx(s, "h21%s%s" % ({"fire": "f", "notfire": "n", "cannot": "c",
-                                         "boundary-fire": "bf", "boundary-notfire": "bn"}[name],
-                                        mode[0]))
+            for name in ("fire", "missing", "notfire", "cannot", "boundary-fire",
+                         "boundary-missing", "boundary-notfire"):
+                fx = Fx(s, "h21%s%s" % ({"fire": "f", "missing": "m", "notfire": "n", "cannot": "c",
+                                         "boundary-fire": "bf", "boundary-missing": "bm",
+                                         "boundary-notfire": "bn"}[name], mode[0]))
                 if name in ("notfire", "cannot", "boundary-notfire"):
                     fx.transcript([(20, OPUS)])
+                elif name in ("fire", "boundary-fire"):
+                    fx.transcript([(20, OPUS), (40, HAIKU)])
                 codes = []
                 if name.startswith("boundary"):
                     codes.append(fx.gate(mode, item="item1")[0])   # the console draws started items
@@ -826,28 +835,37 @@ def legs(s):
                         codes.append(fx.gate(mode, item="item2")[0])   # verified: covers item1
                 ccode, cout, _ = fx.cli(["close", "--run", fx.run, "--items", "item1 done",
                                          "--meter-line", METER], mode)
-                held = [h.get("item") for h in
-                        (last(fx.of("run-close")).get("model_checks") or {}).get("held") or []]
+                checks = last(fx.of("run-close")).get("model_checks") or {}
+                held = [h.get("item") for h in checks.get("held") or []]
+                missing = [h.get("item") for h in checks.get("missing") or []]
                 wcode, lines = fx.console()
                 row = [x for x in lines if x.startswith("│ item1 ")]
                 state = (row[0].split()[3] if row and len(row[0].split()) > 3 else None)
                 overall = [x for x in lines if "items done" in x]
-                fire = "notfire" not in name
-                if fire:
+                if name.endswith("fire") and "notfire" not in name:
                     ok = (done.get("completion") == "done-unverified" and "item1" in held and
-                          state == "held" and overall and
+                          "item1" not in missing and state == "held" and overall and
                           all("held for the owner" in x and "all done" not in x
                               for x in overall))
+                elif name.endswith("missing"):
+                    ok = (done.get("completion") == "done-unverified" and "item1" in missing and
+                          "item1" not in held and state == "unchecked" and overall and
+                          all("model check missing" in x and "held for the owner" not in x
+                              and "all done" not in x for x in overall))
+                elif name == "cannot":
+                    ok = (done.get("completion") == "done-unverified" and "item1" not in held
+                          and "item1" not in missing and state == "done" and overall and
+                          all("held for the owner" not in x for x in overall))
                 else:
                     ok = (done.get("completion") == "done" and "item1" not in held and
                           state == "done" and overall and
                           all("held for the owner" not in x for x in overall))
                 ok = ok and codes and all(c == 0 for c in codes) and ccode == 0 and wcode == 0
                 s.leg("H21.%s.%s" % (name, mode), ok,
-                      "exits %s · close %d · completion %s (%s) · close held %s · console "
-                      "item1 %s · %s" % (codes, ccode, done.get("completion"),
-                                         done.get("completion_why"), held, state,
-                                         (overall or ["no items line"])[-1].strip("│ ")[:90]))
+                      "exits %s · close %d · completion %s (%s) · close held %s · missing %s · "
+                      "console item1 %s · %s" % (codes, ccode, done.get("completion"),
+                                                 done.get("completion_why"), held, missing, state,
+                                                 (overall or ["no items line"])[-1].strip("│ ")[:90]))
 
 
 def no_writes(s, before):

@@ -32,9 +32,32 @@ appends ` · hand-off named: <path>`, so a successor's first turn shows what it 
 Each metered prompt appends `ts<TAB>session_id<TAB>context<TAB>percent`
 to the watermark log — the head-session series a maintenance review reads.
 
+The window is the point where Claude Code compacts, read for the session's model (the model of
+the record the figure came from) from the user's Claude Code settings file,
+<CLAUDE_CONFIG_DIR or ~/.claude>/settings.json: modelSettings.<model>.autoCompactWindow, else the
+file's top-level autoCompactWindow, as the settings reference orders them in one file. The setting
+can only lower the window, never raise it above today's rule (AIMYTH_CONTEXT_WINDOW, else 1M):
+Claude Code caps the setting at the model's own window, which this hook cannot read. A file that
+is missing, unreadable or malformed, a model entry of "auto", and no valid key leave today's rule,
+the unreadable and malformed files noted on stderr; a model entry that is not a token count of
+100,000 or more falls back to the top-level key, which can only lower it.
+Where no source names a window for the session's model (no number in its modelSettings entry,
+no top-level key, no CLAUDE_CODE_AUTO_COMPACT_WINDOW) and today's rule is above 400K, a
+metered prompt's context gets a second line, `window assumed 1M: no auto-compact window set for
+<model>; Claude Code may compact near 400K` (assumed_note); the context line itself, figure
+included, is unchanged.
+CLAUDE_CODE_AUTO_COMPACT_WINDOW, as the hook's own environment carries it, lowers the window in
+the same way (env_window); Claude Code gives the variable precedence over the setting, so where
+it is set above the setting the count understates the window, never overstates it. Not read:
+project, local and managed settings and --autocompact; where one of them sets a smaller window,
+or the key is absent and Claude Code's own default for the model is smaller (near 400K on most
+current 1M models, model-config reference), the count still overstates; where no source names
+one, the note above says so.
+
 Knobs (env):
   AIMYTH_CONTEXT_WINDOW  window in tokens (default 1000000: the contextWindow the harness reports
-                         for the 1M model; set it lower for a smaller model)
+                         for the 1M model; set it lower for a smaller model). The settings file
+                         above and CLAUDE_CODE_AUTO_COMPACT_WINDOW can lower it further, never raise it
   AIMYTH_BANDS           "60,80,90" — TWO OR THREE band edges in percent, integers, ascending.
                          Derivation (fit-based-continuation-design, 2026-09-14): in a hands-off run the
                          gate computes whether the NEXT item fits (memory + the item's cost + the pack
@@ -79,6 +102,13 @@ TAIL_BYTES = 512 * 1024
 # Bound, not a threshold. Headroom: the last usage record sits 2–3 kB from the end of a 10 MB
 # transcript and the largest single record seen is 143 kB (design page, §Components).
 DEFAULT_WINDOW = 1_000_000
+# autoCompactWindow's floor in the settings reference (capture of 26 November 2026): "a token
+# count of 100000 or more"; a smaller number is not a value Claude Code applies.
+SETTING_FLOOR = 100_000
+# Where Claude Code compacts a current 1M-window model that has no auto-compact window: "near 400K
+# tokens by default" (model-config reference, "Default auto-compact thresholds", captured
+# 7 December 2026). A documented point, not measured here; the line's note names it.
+CC_DEFAULT_NEAR = 400_000
 DEFAULT_BANDS = (60, 80, 90)   # percent; derivation in the docstring (both design pages)
 # Attended policy, 2026-10-05; tokens, since the attended path runs on the 1M window alone.
 # The 950k belt is set by judgement, unmeasured as a safe threshold. PreCompact observations:
@@ -114,9 +144,97 @@ def _int(v):
         return 0
 
 
-def window():
+def window(model=None):
+    """Today's rule (AIMYTH_CONTEXT_WINDOW, else the default), lowered to the settings file's
+    autoCompactWindow for this model and to CLAUDE_CODE_AUTO_COMPACT_WINDOW where they are set;
+    never raised by either."""
+    rule, s, e = window_parts(model)
+    return min([rule] + [v for v in (s, e) if v])
+
+
+def window_parts(model=None):
+    """(today's rule, the settings file's window for `model` or None, the variable's or None),
+    each read once, so a stderr note about a broken source prints once per prompt."""
     w = _int(os.environ.get("AIMYTH_CONTEXT_WINDOW"))
-    return w if w > 0 else DEFAULT_WINDOW
+    return (w if w > 0 else DEFAULT_WINDOW), setting_window(model), env_window()
+
+
+def assumed_note(model, rule, s, e):
+    """The note the per-turn line carries when no Claude Code source names the window for the
+    session's model (no number in its modelSettings entry, "auto" included, no top-level key,
+    no CLAUDE_CODE_AUTO_COMPACT_WINDOW) and today's rule lies above Claude Code's own default
+    point; else None. Words only: it never changes the window."""
+    if s or e or rule <= CC_DEFAULT_NEAR:
+        return None
+    return ("window assumed %s: no auto-compact window set for %s; Claude Code may compact near %dK"
+            % (fmt_window(rule), model or "this model", CC_DEFAULT_NEAR // 1000))
+
+
+def env_window():
+    """CLAUDE_CODE_AUTO_COMPACT_WINDOW in tokens, or None. Claude Code reads a plain token count
+    or a `k`/`M` suffix, treats a count under 100,000 as that minimum and ignores an unusable
+    value (model-config reference, "Values and warnings", captured 7 December 2026). Read
+    liberally (either letter case, a sign, a decimal), since a value read here only lowers the
+    count: a form Claude Code would ignore can understate the window, never overstate it."""
+    raw = os.environ.get("CLAUDE_CODE_AUTO_COMPACT_WINDOW", "").strip()
+    m = re.fullmatch(r"[+-]?(\d+(?:\.\d+)?)\s*([kKmM]?)", raw)
+    if raw and not m:
+        sys.stderr.write("[context-watermark] CLAUDE_CODE_AUTO_COMPACT_WINDOW is not a token "
+                         "count; window unchanged\n")
+    if not m:
+        return None
+    v = float(m.group(1)) * {"": 1, "k": 1_000, "m": 1_000_000}[m.group(2).lower()]
+    return max(int(v), SETTING_FLOOR)
+
+
+def model_key(name):
+    """A model id in the form settings keys use: Claude Code matches an alias, a date suffix,
+    [1m] and provider ids to the canonical entry (settings reference, modelSettings)."""
+    k = str(name).strip().lower().split("[")[0]
+    m = re.search(r"claude-[a-z0-9.-]*[a-z0-9]", k)
+    k = m.group(0) if m else k
+    return re.sub(r"(-v\d+(:\d+)?|-\d{8})+$", "", k)
+
+
+def compact_tokens(v):
+    """A token count Claude Code accepts for autoCompactWindow, else None."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return None
+    if v != v or v in (float("inf"), float("-inf")) or v < SETTING_FLOOR:
+        return None
+    return int(v)
+
+
+def setting_window(model):
+    """autoCompactWindow from the user's settings file for `model` (its modelSettings entry, else
+    the top-level key), or None. Never raises: a broken file leaves today's rule."""
+    path = os.path.expanduser(os.path.join(
+        os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join("~", ".claude"), "settings.json"))
+    try:
+        with open(path, encoding="utf-8") as f:
+            s = json.load(f)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, RecursionError) as e:
+        sys.stderr.write("[context-watermark] settings %s unreadable (%s); window unchanged\n"
+                         % (path, type(e).__name__))
+        return None
+    if not isinstance(s, dict):
+        sys.stderr.write("[context-watermark] settings %s is not an object; window unchanged\n" % path)
+        return None
+    per = s.get("modelSettings")
+    if model and isinstance(per, dict):
+        want = model_key(model)
+        keys = [k for k in per if k == model] or [k for k in per if model_key(k) == want]
+        for k in keys:
+            entry = per[k]
+            v = entry.get("autoCompactWindow") if isinstance(entry, dict) else None
+            if compact_tokens(v):
+                return compact_tokens(v)
+            if v == "auto":   # Claude Code's own default for the model, which no file here holds
+                return None
+    # An invalid entry falls through: the top-level key can only lower the window.
+    return compact_tokens(s.get("autoCompactWindow"))
 
 
 def bands():
@@ -172,7 +290,7 @@ def under_projects(path):
 
 
 def last_usage(path):
-    """The stock of the last qualifying assistant usage record in the transcript tail, or
+    """(stock, model) of the last qualifying assistant usage record in the transcript tail, or
     None. Skipped: sidechain records (a lane's context, never this session's), records whose
     model starts with "<synthetic" and records whose stock is zero (a limit-stop record is
     both, and would otherwise read as a false `ok`)."""
@@ -204,12 +322,13 @@ def last_usage(path):
         stock = sum(_int(usage.get(k)) for k in USAGE_KEYS)
         if stock <= 0:
             continue
-        return stock
+        return stock, msg.get("model")
     return None
 
 
 def measure(tp):
-    """{"context": int, "size": bytes} when metered, else {"reason": str}."""
+    """{"context": int, "size": bytes, "model": the record's model} when metered, else
+    {"reason": str}."""
     if not tp:
         return {"reason": "no transcript_path"}
     if not under_projects(tp):
@@ -220,10 +339,10 @@ def measure(tp):
     size = os.path.getsize(tp)
     if size == 0:
         return {"reason": "transcript empty", "start": True}     # turn 1: created, nothing flushed
-    ctx = last_usage(tp)
-    if ctx is None:
+    found = last_usage(tp)
+    if found is None:
         return {"reason": "no qualifying usage record in the tail"}
-    return {"context": ctx, "size": size}
+    return {"context": found[0], "size": size, "model": found[1]}
 
 
 def fmt_window(w):
@@ -293,16 +412,19 @@ def render_attended(m, w=None, b=None):
                 "reserve; if the head's share of the close fits, close here in full; if not, "
                 "short close: write the hand-off, the next prompt and a calendar line dated today "
                 "naming the pending close; the next session runs the cross-reflection over the "
-                "saved transcript and the calendar first, then checks its prompt against both "
-                "before any work; the rest of the close it runs follows CUSTOMISATION.md's "
-                "closing order, follow-up check included"
+                "saved transcript and the calendar where the closing order makes one due, before "
+                "its other work by default or beside or after it, then checks its prompt against "
+                "both before acting on it; the rest of the close it runs follows CUSTOMISATION.md's "
+                "closing order"
                 % (format(ATTENDED_BELT - ctx, ","), belt, reserve))
     elif ctx == ATTENDED_CLOSE:
         text = ("full close-out now: %s tokens remain under the %s-token belt; run the "
-                "cross-reflection with --yes and record accepted items first, then run the "
+                "cross-reflection with --yes, where the session carried a ruling of the owner's or an "
+                "event, and record accepted items first, then run the "
                 "follow-up check over owner turns after the reflection's copy, then update the "
                 "calendar only if a dated item was made or changed, then write the hand-off "
-                "and give the next prompt last; stay under the belt" % (reserve, belt))
+                "and give the next prompt last; that order is the default, and another the "
+                "moment needs is named with its reason; stay under the belt" % (reserve, belt))
     else:
         text = ("fit: new work only if %s now + its estimate + %s close-out < %s tokens; "
                 "state the sum first; no estimate, nothing new; start the close-out by %s tokens"
@@ -367,15 +489,19 @@ def main():
     if name is not None and name != "UserPromptSubmit":
         sys.stderr.write("[context-watermark] ignoring event %s (registered for UserPromptSubmit only)\n" % name)
         return
-    w, b = window(), bands()
     m = measure(ev.get("transcript_path"))
+    rule, s, e = window_parts(m.get("model"))
+    w, b = min([rule] + [v for v in (s, e) if v]), bands()
     if m.get("context") is not None:
         append_log(ev.get("session_id"), m["context"], percent(m["context"], w))
     line = render_attended(m, w, b) if attended(ev.get("session_id"), w) else render(m, w, b)
     named = named_handoff(ev.get("prompt"))
     if named:
         line += " · hand-off named: %s" % named
-    emit(line)
+    # The note goes on a second line, so the context line stays the text its readers parse: the
+    # PreCompact header repeats it whole, and the advice is its last " · " field.
+    note = assumed_note(m.get("model"), rule, s, e) if m.get("context") is not None else None
+    emit(line + ("\n" + note if note else ""))
 
 
 if __name__ == "__main__":

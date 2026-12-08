@@ -427,7 +427,7 @@ done
 grants_five() {
   python3 -B -c '
 import re, sys
-labels = ["Bounds", "Pushed", "Held by the reviewer", "Left out on purpose", "Second seat"]
+labels = ["Given", "Pushed", "Held by the reviewer", "Left out on purpose", "Second seat"]
 lines = open(sys.argv[1], encoding="utf-8").read().split("\n")
 if sys.argv[2:] == ["--drop-held"]:
     lines = [line for line in lines if not line.startswith("- Held by the reviewer:")]
@@ -444,6 +444,20 @@ g5=$(grants_five "$B")
 if [ "$g5" = ok ]; then ok "the GRANTS block opens with the five labelled lines"; else no "the GRANTS block lacks its five lines ($g5)"; fi
 g5ctl=$(grants_five "$B" --drop-held)
 if [ -n "$g5ctl" ] && [ "$g5ctl" != ok ]; then ok "the same check catches a dropped Held line (positive control)"; else no "the five-line check passed a dropped line ($g5ctl)"; fi
+# Option (a) of D3: the hard limits sit on a Bounds line under DECISIONS, and the grants ledger reads the
+# built brief as complete; the same brief with that line cut is its positive control.
+infile "the brief carries a Bounds line under DECISIONS" '^Bounds: no job page; the hard limits are SCOPE' "$B"
+gl=$(python3 -B "$HERE/grants-ledger.py" --brief "$B" | grep '^LEDGER SUMMARY')
+case "$gl" in *" complete=1 "*" warnings=0") ok "the grants ledger reads the judge brief as complete ($gl)" ;; *) no "the grants ledger on the judge brief: $gl" ;; esac
+python3 -B -c '
+import sys
+text = open(sys.argv[1], encoding="utf-8").read()
+start = text.index("\nBounds: ") + 1
+end = text.index("\nThis brief\x27s rubric", start) + 1
+open(sys.argv[2], "w", encoding="utf-8").write(text[:start] + text[end:])
+' "$B" "$ROOT/brief-no-bounds.md"
+glc=$(python3 -B "$HERE/grants-ledger.py" --brief "$ROOT/brief-no-bounds.md" | grep '^WARNING')
+case "$glc" in *"GRANTS lacks Bounds line"*) ok "the ledger catches the judge brief with its Bounds line cut (positive control)" ;; *) no "the ledger passed a judge brief with no Bounds line: $glc" ;; esac
 infile "the brief states the score line format" 'SCORE ART-ID accuracy=N completeness=N citations=N' "$B"
 infile "the brief carries a positive-control line" 'CONTROL+: ' "$B"
 # D37 and D39: a bare rubric line the judge echoes, a bare control-plus line with nothing after the

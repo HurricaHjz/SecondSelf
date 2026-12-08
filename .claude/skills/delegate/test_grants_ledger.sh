@@ -61,7 +61,7 @@ for d, dirs, files in sorted(os.walk(root)):
 }
 
 ST="$W/store/spawn-records"
-for l in A B C D E F I K L; do mkdir -p "$ST/fx-run-in-$l"; done
+for l in A B C D E F I K L N P Q R T U V W; do mkdir -p "$ST/fx-run-in-$l"; done
 copy() { printf '%s' "$ST/fx-run-in-$1/fx-run-brief-$1.md"; }
 
 cat >"$(copy A)" <<'FXEND'
@@ -148,11 +148,15 @@ TASK
 Build the thing.
 
 GRANTS
-- Bounds: {{the job page's Bounds and lesson index (path)}}
+- Given: {{what this helper can use, each with what it is for}}
 - Pushed: none.
 - Held by the reviewer: none.
-- Left out on purpose: {{what, and why | none}}
+- Left out on purpose: {{what is not given, and why | none}}
 - Second seat: <<GRANTS_SECOND_SEAT>>
+
+DECISIONS
+none.
+Bounds: {{the job page's Bounds (path) and the hard limits that apply to this task}}
 
 REPORT: short.
 FXEND
@@ -162,14 +166,60 @@ TASK
 Build the thing.
 
 GRANTS
-- Bounds: the plan's row; paths written as {run}/pkg, never as a slot.
+- Given: the stage folder, to read and write; paths written as {run}/pkg, never as a slot.
 - Pushed: none.
 - Held by the reviewer: none.
 - Left out on purpose: the heredoc form cat <<'FX', which the fence refuses.
 - Second seat: none.
 
+DECISIONS
+none.
+Bounds: the plan's row {x}; no network from the shell (the lead's own choice: a script's fetch goes unseen).
+
 REPORT: short.
 FXEND
+
+# G-D2, the given shape (option (a) of D3): N complete; P lacking Given; Q lacking its Bounds line; R with
+# its Bounds line outside DECISIONS; T with `- Bounds:` left inside GRANTS and none under DECISIONS; U with
+# the Bounds line only inside a fence; V complete in the two DECISIONS forms a template carries (inline,
+# a `RUBRIC:` line before the Bounds line, and no blank line between GRANTS and DECISIONS).
+cat >"$(copy N)" <<'FXEND'
+TASK
+Build the thing.
+
+GRANTS
+- Given: the stage folder, to read and write, and the suite, to run.
+- Pushed: lesson L3, because the seat cannot read the lessons page.
+- Held by the reviewer: lesson L7.
+- Left out on purpose: the drafts, so the work stays independent.
+- Second seat: none.
+Beyond your class's own tools, what you are given is named here and in SCOPE.
+
+DECISIONS
+The run's decisions: none bear on this task.
+Bounds: the plan's row; no network from the shell (the delegate skill's class N).
+Owner's comments: none.
+
+REPORT: short.
+FXEND
+"$PY" -I -B -c '
+import sys
+n = open(sys.argv[1], encoding="utf-8").read()
+def put(path, text):
+    open(path, "w", encoding="utf-8").write(text)
+def cut(old, new=""):
+    assert n.count(old) == 1, old
+    return n.replace(old, new)
+bounds = "Bounds: the plan\x27s row; no network from the shell (the delegate skill\x27s class N).\n"
+put(sys.argv[2], cut("- Given: the stage folder, to read and write, and the suite, to run.\n"))
+put(sys.argv[3], cut(bounds))
+put(sys.argv[4], cut(bounds).replace("REPORT: short.\n", "VERIFICATION\n" + bounds + "\nREPORT: short.\n"))
+put(sys.argv[5], cut(bounds).replace("- Second seat: none.\n", "- Second seat: none.\n- Bounds: the plan\x27s row.\n"))
+put(sys.argv[6], cut(bounds, "```\n" + bounds + "```\n"))
+put(sys.argv[7], cut("Beyond your class\x27s own tools, what you are given is named here and in SCOPE.\n\nDECISIONS\nThe run\x27s decisions: none bear on this task.\n",
+                     "DECISIONS: none bear on this task.\nRUBRIC: lint\n"))
+put(sys.argv[8], n.replace("- Second seat: none.\n", "- Second seat: none.\n- Bounds: hard limits.\n"))
+' "$(copy N)" "$(copy P)" "$(copy Q)" "$(copy R)" "$(copy T)" "$(copy U)" "$(copy V)" "$(copy W)" || { echo "PROBE FAILED: the given-shape fixtures could not be cut"; echo "FAIL 1/1"; exit 2; }
 
 {
   printf '{"event": "run-open", "run": "fx-run"}\n'
@@ -187,7 +237,15 @@ FXEND
   printf '{"event": "run-open", "run": "fx-clean"}\n'
   printf '{"event": "lane-open", "run": "fx-clean", "lane": "A", "brief_copy": "%s"}\n' "$(copy A)"
   printf '{"event": "lane-open", "run": "fx-clean", "lane": "I", "brief_copy": "%s"}\n' "$(copy I)"
+  printf '{"event": "lane-open", "run": "fx-clean", "lane": "N", "brief_copy": "%s"}\n' "$(copy N)"
 } >"$ST/fx-clean.jsonl"
+
+{
+  printf '{"event": "run-open", "run": "fx-given"}\n'
+  for l in A N P Q R T U V; do
+    printf '{"event": "lane-open", "run": "fx-given", "lane": "%s", "brief_copy": "%s"}\n' "$l" "$(copy $l)"
+  done
+} >"$ST/fx-given.jsonl"
 
 printf '{"event": "run-open", "run": "fx-none"}\n{"event": "run-close", "run": "fx-none"}\n' >"$ST/fx-none.jsonl"
 
@@ -203,7 +261,7 @@ echo "grants-ledger.py suite"
 # ---- L1-L9: the planted record, one lane per case ----
 run env LLM_WIKI_STORE="$W/store" "$PY" -B "$S" --run fx-run
 eq "L1 a record with warnings exits 1" "$RC" "1"
-has "L1 the built-in control is printed and passes" "control: the planted briefs read five fields, old form"
+has "L1 the built-in control is printed and passes" "control: the planted briefs read complete, lacks the Bounds line, lacks Given, the 13 November shape (kept)"
 hasnot "L1 no traceback" "Traceback"
 SAVED="$W/l1.txt"
 cp "$OUT" "$SAVED"
@@ -212,8 +270,8 @@ has "L1 control: the traceback probe fires on a planted traceback" "Traceback"
 cp "$SAVED" "$OUT"
 eq "L1 one row per lane-open; the resumed pass adds none (A B C D E F G H I)" "$(field rows)" "9"
 case "$(row A)" in
-  *"| five fields | the plan's row; the hard limits of the run. | lesson L3, because the seat cannot read the lessons page. | lesson L7. | the drafts, so the work stays independent. | none. |"*)
-    ok "L1 lane A: five fields, each whole, in order" ;;
+  *"| 13 November shape |  | the plan's row; the hard limits of the run. | lesson L3, because the seat cannot read the lessons page. | lesson L7. | the drafts, so the work stays independent. | none. |"*)
+    ok "L1 lane A, a kept copy of 13 November: read as that shape, its five fields each whole, in order" ;;
   *) no "L1 lane A's row: $(row A)" ;;
 esac
 case "$(row A)" in
@@ -234,26 +292,29 @@ else
   echo "  skip — L4: chmod 000 leaves the copy readable here (running as root), so the leg proves nothing"
 fi
 has "L5 a GRANTS only inside a code fence counts as absent" "WARNING: no GRANTS line: lane E, $(copy E) (a GRANTS inside a code fence, line 4, counts as absent)"
-has "L6 a block short of fields names them (an empty field counts as missing)" "WARNING: GRANTS lacks Held by the reviewer, Left out on purpose, Second seat (block at line 1): lane F"
+has "L6 a block short of fields names them (an empty field counts as missing)" "WARNING: GRANTS lacks Held by the reviewer, Left out on purpose, Second seat (block at line 1; the shape of 13 November 2026, \`- Bounds:\` inside GRANTS): lane F"
 has "L7 a lane-open with no brief copy is warned" "WARNING: no brief copy recorded: lane G"
 has "L7 a brief copy that is gone prints cannot read" "WARNING: cannot read the brief copy of lane H"
 has "L8 a record line that cannot be read is warned, by number" "WARNING: cannot read record line 12 of $ST/fx-run.jsonl"
 case "$(row I)" in
-  *"| five fields | the plan's row. | none. | none. | the drafts, so the work stays independent. | one critic, by the contract ground. |"*)
+  *"| 13 November shape |  | the plan's row. | none. | none. | the drafts, so the work stays independent. | one critic, by the contract ground. |"*)
     ok "L9 of two blocks the full one is read; bold names and a continuation line parse" ;;
   *) no "L9 lane I's row: $(row I)" ;;
 esac
-eq "L9 the summary" "$(summary)" "records=1 record_lines=12 rows=9 five_fields=2 lacks=1 old_form=1 no_grants=2 cannot_read=2 no_copy=1 warnings=8"
+eq "L9 the summary" "$(summary)" "records=1 record_lines=12 rows=9 complete=0 nov13_shape=2 lacks=1 bounds_in_grants=0 old_form=1 no_grants=2 cannot_read=2 no_copy=1 warnings=8"
 
-# ---- L10: the must-not-fire record: five fields everywhere, no warning ----
+# ---- L10: the must-not-fire record: kept copies complete in either shape, no warning ----
 run env LLM_WIKI_STORE="$W/store" "$PY" -B "$S" --run fx-clean
 eq "L10 a clean record exits 0" "$RC" "0"
-eq "L10 two rows, both five fields, no warning (control: L2's same probe fired)" "$(field rows)/$(field five_fields)/$(field warnings)" "2/2/0"
+eq "L10 three rows, two kept copies of 13 November and one in the given shape, no warning (control: L2's same probe fired)" "$(field rows)/$(field nov13_shape)/$(field complete)/$(field warnings)" "3/2/1/0"
 hasnot "L10 no WARNING line" "WARNING"
 
 # ---- L11: --brief, for a brief about to be sent ----
+run "$PY" -B "$S" --brief "$(copy N)"
+eq "L11 a brief in the given shape, complete: exit 0, no warning" "$RC/$(field complete)/$(field warnings)" "0/1/0"
 run "$PY" -B "$S" --brief "$(copy A)"
-eq "L11 a brief with the five fields: exit 0, no warning" "$RC/$(field warnings)" "0/0"
+eq "L11 a brief in the shape of 13 November, about to be sent: exit 1, one warning" "$RC/$(field lacks)/$(field warnings)" "1/1/1"
+has "L11 and the warning names Given and the Bounds line, and the shape" "WARNING: GRANTS lacks Given, Bounds line (block at line 6; the shape of 13 November 2026, \`- Bounds:\` inside GRANTS): lane (brief), $(copy A)"
 run "$PY" -B "$S" --brief "$(copy B)"
 eq "L11 a brief without the block: exit 1" "$RC" "1"
 has "L11 and the warning names it" "WARNING: no GRANTS line: lane (brief), $(copy B)"
@@ -304,9 +365,79 @@ fi
 # ---- L16: a field still holding a template slot counts as missing ----
 run "$PY" -B "$S" --brief "$(copy K)"
 eq "L16 a block with unfilled slots exits 1, one warning" "$RC/$(field lacks)/$(field warnings)" "1/1/1"
-has "L16 the warning names the three slotted fields" "WARNING: GRANTS lacks Bounds, Left out on purpose, Second seat (block at line 4): lane (brief), $(copy K)"
+has "L16 the warning names the three slotted fields and the slotted Bounds line" "WARNING: GRANTS lacks Given, Left out on purpose, Second seat, Bounds line (block at line 4): lane (brief), $(copy K)"
 run "$PY" -B "$S" --brief "$(copy L)"
-eq "L16 must not fire: a filled block with braces and a heredoc marker in its text" "$RC/$(field five_fields)/$(field warnings)" "0/1/0"
+eq "L16 must not fire: a filled block and Bounds line with braces and a heredoc marker in their text" "$RC/$(field complete)/$(field warnings)" "0/1/0"
+
+# ---- G1-G9: the given shape (option (a) of D3), each fault planted alone beside its complete twin ----
+run env LLM_WIKI_STORE="$W/store" "$PY" -B "$S" --run fx-given
+eq "G1 a record of given-shape briefs with faults exits 1" "$RC" "1"
+case "$(row N)" in
+  *"| complete | the stage folder, to read and write, and the suite, to run. | the plan's row; no network from the shell (the delegate skill's class N). | lesson L3, because the seat cannot read the lessons page. | lesson L7. | the drafts, so the work stays independent. | none. | Beyond your class's own tools, what you are given is named here and in SCOPE. |"*)
+    ok "G1 lane N: complete, Given from GRANTS and Bounds from DECISIONS, each whole, the sentence kept as an other line" ;;
+  *) no "G1 lane N's row: $(row N)" ;;
+esac
+hasnot "G1 must not fire: the complete brief carries no warning" "lane N,"
+has "G2 a given-shape block without its Given line is warned, by name" "WARNING: GRANTS lacks Given (block at line 4): lane P, $(copy P)"
+has "G3 a given-shape brief without a Bounds line is warned" "WARNING: GRANTS lacks Bounds line (block at line 4): lane Q, $(copy Q)"
+has "G4 a Bounds line outside DECISIONS (under VERIFICATION) is not read as one" "WARNING: GRANTS lacks Bounds line (block at line 4): lane R, $(copy R)"
+has "G5 a \`- Bounds:\` left inside a given-shape GRANTS is not taken for the Bounds line" "WARNING: GRANTS lacks Bounds line (block at line 4; a \`- Bounds:\` line stands inside GRANTS, where the given shape keeps no limits): lane T, $(copy T)"
+case "$(row T)" in *" / - Bounds: the plan's row. |"*) ok "G5 and the stray line is shown among the block's other lines" ;; *) no "G5 lane T's row: $(row T)" ;; esac
+has "G6 a Bounds line inside a fence under DECISIONS counts as absent" "WARNING: GRANTS lacks Bounds line (block at line 4): lane U, $(copy U)"
+case "$(row V)" in
+  *"| complete |"*"| the plan's row; no network from the shell (the delegate skill's class N). |"*) ok "G7 must not fire: an inline DECISIONS: line straight after GRANTS, a RUBRIC: line, then the Bounds line" ;;
+  *) no "G7 lane V's row: $(row V)" ;;
+esac
+eq "G8 the summary: N and V complete, A kept in its own shape, five lacking" "$(summary)" "records=1 record_lines=9 rows=8 complete=2 nov13_shape=1 lacks=5 bounds_in_grants=0 old_form=0 no_grants=0 cannot_read=0 no_copy=0 warnings=5"
+
+# H1 (R-GIVEN look 1): a half-converted brief, its Given line and Bounds line in place but a `- Bounds:`
+# line still inside GRANTS, is warned; control: the same brief without that line reads complete (G1, L11).
+run "$PY" -B "$S" --brief "$(copy W)"
+eq "H1 a half-converted brief exits 1, one warning, no complete" "$RC/$(field bounds_in_grants)/$(field complete)/$(field warnings)" "1/1/0/1"
+has "H1 the warning names the stray line" "WARNING: GRANTS holds a \`- Bounds:\` line (block at line 4; a \`- Bounds:\` line stands inside GRANTS, where the given shape keeps no limits): lane (brief), $(copy W)"
+case "$(row "(brief)")" in *" / - Bounds: hard limits. |"*) ok "H1 the stray line stays shown among the block's other lines" ;; *) no "H1 row: $(row "(brief)")" ;; esac
+
+# G9: every shipped brief template in this skill, its fenced body filled with placeholder-free text, reads
+# complete; the same fill with the template's GRANTS put back in the shape of 13 November reads lacking.
+"$PY" -I -B -c '
+import os, re, sys
+here, out = sys.argv[1], sys.argv[2]
+n = 0
+for name in sorted(os.listdir(os.path.join(here, "templates"))):
+    if not (name.startswith("brief-") and name.endswith(".md")):
+        continue
+    text = open(os.path.join(here, "templates", name), encoding="utf-8").read()
+    lines = text.split("\n")
+    fences = [i for i, line in enumerate(lines) if line == "\x60\x60\x60"]
+    if len(fences) < 2:
+        continue
+    body = "\n".join(lines[fences[0] + 1:fences[1]]) + "\n"
+    if not re.search(r"^GRANTS$", body, re.M):
+        continue
+    body = re.sub(r"<!--.*?-->", "", body, flags=re.S)
+    body = re.sub(r"\{\{.*?\}\}", "filled", body, flags=re.S)
+    body = re.sub(r"<<[A-Z_]+>>", "filled", body)
+    open(os.path.join(out, "filled-" + name), "w", encoding="utf-8").write(body)
+    old = body.replace("\n- Given: ", "\n- Bounds: ", 1)
+    old = re.sub(r"^Bounds: .*\n", "", old, count=1, flags=re.M)
+    open(os.path.join(out, "nov13-" + name), "w", encoding="utf-8").write(old)
+    n += 1
+print(n)
+' "$HERE" "$W" >"$W/g9.txt"
+G9N=$(cat "$W/g9.txt")
+if [ "${G9N:-0}" -ge 10 ]; then ok "G9 control: $G9N delegate templates hold a fenced GRANTS block to fill (10 expected)"; else no "G9 control: only '${G9N:-0}' templates filled"; fi
+G9OK=0; G9BAD=""
+for f in "$W"/filled-brief-*.md; do
+  run "$PY" -B "$S" --brief "$f"
+  if [ "$RC/$(field complete)/$(field warnings)" = "0/1/0" ]; then G9OK=$((G9OK + 1)); else G9BAD="$G9BAD $(basename "$f")"; fi
+done
+eq "G9 every filled template reads complete in the given shape" "$G9OK${G9BAD:+ (not:$G9BAD)}" "$G9N"
+G9OLD=0
+for f in "$W"/nov13-brief-*.md; do
+  run "$PY" -B "$S" --brief "$f"
+  if [ "$RC/$(field lacks)" = "1/1" ] && grep -qF "lacks Given, Bounds line" "$OUT"; then G9OLD=$((G9OLD + 1)); fi
+done
+eq "G9 control: each, put back in the shape of 13 November, lacks Given and the Bounds line" "$G9OLD" "$G9N"
 
 # ---- L17: the ledger says which helpers it cannot see ----
 run env LLM_WIKI_STORE="$W/store" "$PY" -B "$S" --run fx-clean
